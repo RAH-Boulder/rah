@@ -130,7 +130,7 @@ function saveClient(inc, action) {
 // What staff must confirm before a visit can be marked completed (same list as on the page).
 const CHECKLIST = [
   "Updated Task to Complete under \"Activity\" in WellSky",
-  "Updated care and submitted new version of care plan",
+  "Updated care plan and submitted new version of care plan in WellSky",
   "Uploaded Supervisory Visit document to Client Folder",
   "Uploaded Supervisory Visit document to all Caregiver Folders"
 ];

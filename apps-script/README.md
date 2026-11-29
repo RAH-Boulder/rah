@@ -186,6 +186,10 @@ erases the copy the old version kept in browsers.)
   date, or **Sends it back** with a note, which puts the client back on the due list as not
   done. Only managers can approve, or change a last visit date directly; the script enforces
   this, not just the page.
+- **Approved by mistake?** A manager opens the client and clicks **Send back to review** (or
+  **Undo** right after approving). The visit goes back to Awaiting review and the last visit and
+  next due dates go back to what they were before (kept in the Previous last visit / Previous
+  next due columns).
 - The client list is read live from the **Clients** tab and saved there straight away. Nothing
   about clients is stored on staff computers. If two people change the same client at once,
   the second is told and shown the latest details instead of overwriting.
@@ -193,7 +197,7 @@ erases the copy the old version kept in browsers.)
 
 Tabs: **Clients** (First name · Last name · Last visit · Next due · Scheduled visit · Notes ·
 On hold · Hold reason · Hold since · Ended · Ended on · Visit awaiting review · Completed by ·
-Completed on · Reviewed by · Reviewed on · Review note · Inactive · Deleted · Client ID ·
+Completed on · Reviewed by · Reviewed on · Review note · Previous last visit · Previous next due · Inactive · Deleted · Client ID ·
 Updated), **Staff** (Email · Name · Role · Notes) and **Audit log** (Time · User · Action ·
 Client · Client ID · Details). Missing columns are added at the end by themselves.
 

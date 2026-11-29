@@ -79,6 +79,10 @@ label { display: block; font-weight: 600; font-size: .875rem; margin-bottom: 12p
 label > input, label > select, label > textarea { margin-top: 4px; font-weight: 400; }
 label.check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 label.check input { width: 20px; height: 20px; }
+.checklist { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 0; margin: 0 0 12px; }
+.checklist legend { font-weight: 600; font-size: .875rem; padding: 0 4px; }
+.checklist label.check { align-items: flex-start; font-weight: 400; margin-bottom: 10px; }
+.checklist label.check input { flex: none; margin-top: 1px; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .field-grid.three { grid-template-columns: 2fr 1fr 1fr; }
 @media (max-width: 480px) { .field-grid, .field-grid.three { grid-template-columns: 1fr; } }
@@ -410,8 +414,15 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
       </div>
       <p id="dd-info"></p>
       <label>Date of the visit <input type="date" name="completed" required></label>
+      <fieldset class="checklist">
+        <legend>Before marking it completed, confirm you have:</legend>
+          <label class="check"><input type="checkbox" name="chk" required> 1) Updated Task to Complete under &quot;Activity&quot; in WellSky</label>
+          <label class="check"><input type="checkbox" name="chk" required> 2) Updated care and submitted new version of care plan</label>
+          <label class="check"><input type="checkbox" name="chk" required> 3) Uploaded Supervisory Visit document to Client Folder</label>
+          <label class="check"><input type="checkbox" name="chk" required> 4) Uploaded Supervisory Visit document to all Caregiver Folders</label>
+      </fieldset>
       <p class="next-due" id="dd-next"></p>
-      <p class="small muted">A manager reviews every completed visit. The client stays on the due list until it's approved.</p>
+      <p class="small muted">A manager reviews every completed visit. It waits under Awaiting review until it's approved.</p>
       <div class="dialog-foot">
         <span class="spacer"></span>
         <button type="button" class="btn ghost" data-close>Cancel</button>
@@ -941,6 +952,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
     const c = byId(id);
     if (!c) return;
     doneId = id;
+    ddForm.reset(); // untick the checklist
     $("#dd-title").textContent = fullName(c);
     const parts = [];
     if (isDate(c.nextDue)) parts.push(`Due ${fmtLong(c.nextDue)}.`);
@@ -964,7 +976,9 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
     if (when > today() && !confirm(`${fmt(when)} is in the future. Mark the visit completed anyway?`)) return;
     const before = c.scheduled || "";
     Object.assign(c, { pendingVisit: when, completedBy: state.user, completedOn: today(), scheduled: "" });
-    op(c, "completeVisit", () => c.id, stampOf(c), when); dd.close(); renderAll();
+    const checklist = [...ddForm.querySelectorAll('input[name="chk"]')].map(x => x.checked);
+    if (!checklist.every(Boolean)) { toast("Tick every item on the checklist first."); return; }
+    op(c, "completeVisit", () => c.id, stampOf(c), when, checklist); dd.close(); renderAll();
     toast(`${fullName(c)}: visit marked completed. It's waiting for a manager to review.`, () => {
       Object.assign(live(c), { pendingVisit: "", completedBy: "", completedOn: "", scheduled: before });
       op(c, "cancelCompletion", () => c.id, stampOf(c), before); renderAll();
@@ -981,7 +995,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
     rvForm.reset();
     $("#rv-title").textContent = fullName(c);
     $("#rv-info").textContent = `Visit on ${fmtLong(c.pendingVisit)}, marked completed by ${c.completedBy || "?"}${c.completedOn ? " on " + fmt(c.completedOn) : ""}.`
-      + (isDate(c.nextDue) ? ` It was due ${fmt(c.nextDue)}.` : "");
+      + (isDate(c.nextDue) ? ` It was due ${fmt(c.nextDue)}.` : "") + " They confirmed the completion checklist (see the Audit log).";
     $("#rv-next").innerHTML = `If you approve it, the next visit will be due <b>${esc(fmtLong(nextVisit(c.pendingVisit)))}</b>. If you send it back, ${esc(c.first || "the client")} goes back on the due list as not done.`;
     rv.showModal();
   }

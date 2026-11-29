@@ -127,12 +127,25 @@ function saveClient(inc, action) {
 }
 
 /** Marks a visit as done. It then waits for a manager's review; the due date doesn't move yet. */
-function completeVisit(id, updated, date) {
+// What staff must confirm before a visit can be marked completed (same list as on the page).
+const CHECKLIST = [
+  "Updated Task to Complete under \"Activity\" in WellSky",
+  "Updated care and submitted new version of care plan",
+  "Uploaded Supervisory Visit document to Client Folder",
+  "Uploaded Supervisory Visit document to all Caregiver Folders"
+];
+
+function completeVisit(id, updated, date, checklist) {
   const user = requireStaff_();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) throw new Error("Enter the date of the visit.");
+  const ticked = Array.isArray(checklist) ? checklist : [];
+  if (ticked.length !== CHECKLIST.length || ticked.some(function (v) { return v !== true; })) {
+    throw new Error("Tick every item on the checklist before marking the visit completed");
+  }
   return changeClient_(id, updated, function (rec, tz) {
     rec.pendingVisit = date; rec.completedBy = user; rec.completedOn = todayIn_(tz); rec.scheduled = "";
-    return { action: "Marked visit completed", details: "Visit on " + date + ", awaiting review" };
+    return { action: "Marked visit completed", details: "Visit on " + date + ", awaiting review. Checklist confirmed: " +
+      CHECKLIST.map(function (item, i) { return (i + 1) + ") " + item; }).join("; ") };
   });
 }
 

@@ -355,7 +355,9 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
         </select>
       </label>
       <label id="ed-hold-reason">Reason for hold <input type="text" name="holdReason" placeholder="e.g. Temporary nursing home care" autocomplete="off"></label>
+      <p class="small muted" id="ed-reopen-note" hidden></p>
       <div class="dialog-foot">
+        <button type="button" class="btn small ghost" id="ed-reopen" hidden>Send back to review</button>
         <span class="spacer"></span>
         <button type="button" class="btn ghost" data-close>Cancel</button>
         <button type="submit" class="btn" value="save">Save</button>
@@ -452,8 +454,11 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
   const CONFIG = { intervalDays: 90, dueSoonDays: 21 };
   const FIELDS = ["first", "last", "lastVisit", "nextDue", "scheduled", "notes", "holdReason"];
   // Filled in by the sheet's script (who completed / reviewed a visit), never edited on the page.
-  const REVIEW_FIELDS = ["pendingVisit", "completedBy", "completedOn", "reviewedBy", "reviewedOn", "reviewNote"];
+  const REVIEW_FIELDS = ["pendingVisit", "completedBy", "completedOn", "reviewedBy", "reviewedOn", "reviewNote",
+    "prevLastVisit", "prevNextDue"];
   const pendingOf = c => isDate(c.pendingVisit);
+  // A visit a manager approved (so its approval can be undone).
+  const approvedOf = c => !pendingOf(c) && !!c.reviewedBy && isDate(c.lastVisit) && !/^Sent back/.test(c.reviewNote || "");
   const DATE_FIELDS = ["lastVisit", "nextDue", "scheduled"];
 
   // ---------- State ----------
@@ -771,6 +776,10 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
     $("#ed-more-fields").hidden = !c;
     edForm.elements.lastVisit.required = !c;
     edForm.elements.lastVisit.disabled = !!c && !state.manager; // changes go through Mark completed + review
+    const canReopen = !!c && state.manager && approvedOf(c);
+    $("#ed-reopen").hidden = !canReopen;
+    $("#ed-reopen-note").hidden = !canReopen;
+    if (canReopen) $("#ed-reopen-note").textContent = `Visit on ${fmt(c.lastVisit)} approved by ${c.reviewedBy}${c.reviewedOn ? " on " + fmt(c.reviewedOn) : ""}. Approved by mistake? Send it back to review.`;
     $("#ed-status-wrap").hidden = !c;
     edForm.elements.status.value = c ? statusOf(c) : "active";
     holdReasonShown();
@@ -981,13 +990,31 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
     if (!c) return;
     if (!approve && !note) { toast("Add a note saying what needs to be done, then click Send back."); rvForm.elements.note.focus(); return; }
     const visit = c.pendingVisit;
-    if (approve) Object.assign(c, { lastVisit: visit, nextDue: nextVisit(visit), pendingVisit: "", reviewedBy: state.user, reviewedOn: today(), reviewNote: note });
+    if (approve) Object.assign(c, { prevLastVisit: c.lastVisit || "", prevNextDue: c.nextDue || "", lastVisit: visit, nextDue: nextVisit(visit), pendingVisit: "", reviewedBy: state.user, reviewedOn: today(), reviewNote: note });
     else Object.assign(c, { pendingVisit: "", completedBy: "", completedOn: "", reviewedBy: state.user, reviewedOn: today(), reviewNote: "Sent back: " + note });
     op(c, "reviewVisit", () => c.id, stampOf(c), approve, note);
     rv.close(); renderAll();
-    toast(approve ? `Approved ${fullName(c)}'s visit on ${fmt(visit)}. Next visit due ${fmt(c.nextDue)}.` : `Sent back ${fullName(c)}'s visit. They're on the due list again.`);
+    if (approve) toast(`Approved ${fullName(c)}'s visit on ${fmt(visit)}. Next visit due ${fmt(c.nextDue)}.`, () => reopen(c));
+    else toast(`Sent back ${fullName(c)}'s visit. They're on the due list again.`);
   }
   rvForm.addEventListener("submit", e => { e.preventDefault(); review(true); });
+
+  // Undo an approval: back to Awaiting review, with the dates from before the approval.
+  function reopen(c) {
+    c = live(c);
+    if (!approvedOf(c)) return;
+    const known = isDate(c.prevLastVisit) || isDate(c.prevNextDue);
+    Object.assign(c, { pendingVisit: c.lastVisit, lastVisit: known ? c.prevLastVisit : "", nextDue: known ? c.prevNextDue : c.lastVisit,
+      reviewedBy: "", reviewedOn: "", reviewNote: "", prevLastVisit: "", prevNextDue: "" });
+    op(c, "reopenReview", () => c.id, stampOf(c));
+    renderAll();
+    toast(`${fullName(c)}'s visit on ${fmt(c.pendingVisit)} is back in Awaiting review.`);
+  }
+  $("#ed-reopen").addEventListener("click", () => {
+    const c = byId(editingId);
+    if (!c || !confirm(`Send ${fullName(c)}'s visit on ${fmt(c.lastVisit)} back to review? The approval is undone and it goes back to Awaiting review.`)) return;
+    ed.close(); reopen(c);
+  });
   $("#rv-send-back").addEventListener("click", () => review(false));
 
   // ---------- Talking to the Google Sheet ----------
@@ -1032,7 +1059,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
     if (rec.endReason) rec.inactive = true;
     if (!rec.inactive) { rec.endReason = ""; rec.endedOn = ""; }
     REVIEW_FIELDS.forEach(f => { rec[f] = String(sc[f] || ""); });
-    ["pendingVisit", "completedOn", "reviewedOn"].forEach(f => { rec[f] = parseDate(rec[f]) || ""; });
+    ["pendingVisit", "completedOn", "reviewedOn", "prevLastVisit", "prevNextDue"].forEach(f => { rec[f] = parseDate(rec[f]) || ""; });
     if (!rec.nextDue && isDate(rec.lastVisit)) rec.nextDue = nextVisit(rec.lastVisit);
     return rec;
   }

@@ -20,7 +20,8 @@ const CLIENTS = {
   id: "Client ID",
   headers: ["First name", "Last name", "Last visit", "Next due", "Scheduled visit", "Notes", "On hold",
     "Hold reason", "Hold since", "Ended", "Ended on", "Visit awaiting review", "Completed by", "Completed on",
-    "Reviewed by", "Reviewed on", "Review note", "Inactive", "Deleted", "Client ID", "Updated"],
+    "Reviewed by", "Reviewed on", "Review note", "Previous last visit", "Previous next due", "Inactive", "Deleted",
+    "Client ID", "Updated"],
   toCells: function (r) {
     return {
       "First name": r.first, "Last name": r.last, "Last visit": r.lastVisit, "Next due": r.nextDue,
@@ -28,6 +29,7 @@ const CLIENTS = {
       "Hold since": r.holdSince, "Ended": r.endReason === "deceased" ? "Deceased" : r.endReason ? "Ended care" : "",
       "Ended on": r.endedOn, "Visit awaiting review": r.pendingVisit, "Completed by": r.completedBy,
       "Completed on": r.completedOn, "Reviewed by": r.reviewedBy, "Reviewed on": r.reviewedOn, "Review note": r.reviewNote,
+      "Previous last visit": r.prevLastVisit, "Previous next due": r.prevNextDue,
       "Inactive": r.inactive ? "Yes" : "", "Client ID": r.id, "Updated": r.updated
     };
   },
@@ -38,6 +40,7 @@ const CLIENTS = {
       holdReason: c["Hold reason"], holdSince: c["Hold since"], endReason: endReason_(c["Ended"]), endedOn: c["Ended on"],
       pendingVisit: c["Visit awaiting review"], completedBy: c["Completed by"], completedOn: c["Completed on"],
       reviewedBy: c["Reviewed by"], reviewedOn: c["Reviewed on"], reviewNote: c["Review note"],
+      prevLastVisit: c["Previous last visit"], prevNextDue: c["Previous next due"],
       inactive: yes_(c["Inactive"]) || !!endReason_(c["Ended"]), removed: yes_(c["Deleted"]), updated: c["Updated"]
     };
   }
@@ -46,9 +49,10 @@ const STAFF = { name: "Staff", headers: ["Email", "Name", "Role", "Notes"] };
 const AUDIT = { name: "Audit log", headers: ["Time", "User", "Action", "Client", "Client ID", "Details"] };
 
 const DATE_HEADERS = ["Last visit", "Next due", "Scheduled visit", "Hold since", "Ended on", "Visit awaiting review",
-  "Completed on", "Reviewed on"];
+  "Completed on", "Reviewed on", "Previous last visit", "Previous next due"];
 // Set only by completeVisit / reviewVisit (with the signed-in person's email), never by the page.
-const REVIEW_FIELDS = ["pendingVisit", "completedBy", "completedOn", "reviewedBy", "reviewedOn", "reviewNote"];
+const REVIEW_FIELDS = ["pendingVisit", "completedBy", "completedOn", "reviewedBy", "reviewedOn", "reviewNote",
+  "prevLastVisit", "prevNextDue"];
 const TEXT_FIELDS = ["first", "last", "lastVisit", "nextDue", "scheduled", "notes", "holdReason", "holdSince", "endReason", "endedOn"];
 
 // ---------- The page ----------
@@ -158,11 +162,36 @@ function reviewVisit(id, updated, approve, note) {
     const visit = rec.pendingVisit, by = rec.completedBy;
     rec.reviewedBy = user; rec.reviewedOn = todayIn_(tz); rec.pendingVisit = "";
     if (approve) {
+      // Keep the dates from before, so the approval can be undone (Send back to review).
+      rec.prevLastVisit = rec.lastVisit || ""; rec.prevNextDue = rec.nextDue || "";
       rec.lastVisit = visit; rec.nextDue = nextVisit_(visit); rec.reviewNote = note;
       return { action: "Approved visit", details: "Visit on " + visit + " by " + by + " approved. Next due " + rec.nextDue + (note ? ". Note: " + note : "") };
     }
     rec.completedBy = ""; rec.completedOn = ""; rec.reviewNote = "Sent back: " + note;
     return { action: "Sent back visit", details: "Visit on " + visit + " by " + by + " sent back: " + note };
+  });
+}
+
+/**
+ * Undoes a manager's approval: the visit goes back to Awaiting review, and the last visit and
+ * next due date go back to what they were before it was approved.
+ */
+function reopenReview(id, updated) {
+  const user = requireStaff_();
+  if (!isManager_(user)) throw new Error("Only a manager can send a visit back to review");
+  return changeClient_(id, updated, function (rec) {
+    if (rec.pendingVisit) throw new Error("This visit is already waiting for review.");
+    if (!rec.reviewedBy || !rec.lastVisit || /^Sent back/.test(rec.reviewNote || "")) throw new Error("There's no approved visit to send back to review.");
+    const visit = rec.lastVisit, approvedBy = rec.reviewedBy;
+    const known = !!(rec.prevLastVisit || rec.prevNextDue);
+    rec.pendingVisit = visit;
+    // Approvals made before the previous dates were kept: the earlier last visit isn't known, so
+    // it's left blank and the visit is treated as due on the day it was done.
+    rec.lastVisit = known ? rec.prevLastVisit : "";
+    rec.nextDue = known ? rec.prevNextDue : visit;
+    rec.reviewedBy = ""; rec.reviewedOn = ""; rec.reviewNote = ""; rec.prevLastVisit = ""; rec.prevNextDue = "";
+    return { action: "Sent back to review", details: "Approval of the visit on " + visit + " (approved by " + approvedBy + ") undone; awaiting review again" +
+      (known ? "" : ". The last visit before it wasn't recorded") };
   });
 }
 

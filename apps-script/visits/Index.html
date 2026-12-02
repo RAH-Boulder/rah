@@ -548,7 +548,9 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
     return `<select class="status-select" data-status="${esc(c.id)}" aria-label="Status for ${esc(fullName(c))}">${STATUS.map(([k, l]) =>
       `<option value="${k}"${k === cur ? " selected" : ""}>${l}</option>`).join("")}</select>`;
   }
-  const cmpName = (a, b) => (a.last || "").localeCompare(b.last || "") || (a.first || "").localeCompare(b.first || "");
+  // Names sort by first name, then last name.
+  const cmpName = (a, b) => (a.first || "").localeCompare(b.first || "", undefined, { sensitivity: "base" })
+    || (a.last || "").localeCompare(b.last || "", undefined, { sensitivity: "base" });
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
   let toastTimer = null, undoFn = null;

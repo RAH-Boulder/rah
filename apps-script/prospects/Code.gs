@@ -40,7 +40,8 @@ const STEPS = [
 
 const DEFAULT_SOURCES = ["A Place for Mom", "Care in Homes", "Caring.com", "Tender Care", "our website"];
 
-const STOP_REASONS = ["Responded", "Became a client", "Not interested", "Asked us to stop texting", "Wrong number", "Other"];
+// Reasons offered when texting is made inactive (the first two are the quick buttons on the page).
+const STOP_REASONS = ["Responded", "Not interested", "Became a client", "Asked us to stop texting", "Wrong number", "Other"];
 
 function stepCols_(s) { return { sent: s.label + " sent", by: s.label + " sent by", emailed: s.label + " emailed" }; }
 
@@ -48,14 +49,14 @@ const PROSPECTS = {
   name: "Prospects",
   id: "Prospect ID",
   headers: ["First name", "Last name", "Phone", "Referral source", "Care for", "Texts signed as", "First contact",
-    "Status", "Stop reason", "Stopped on", "Notes"]
+    "Status", "Inactive reason", "Inactive since", "Notes"]
     .concat([].concat.apply([], STEPS.map(function (s) { const c = stepCols_(s); return [c.sent, c.by, c.emailed]; })))
     .concat(["Deleted", "Prospect ID", "Added by", "Added on", "Updated"]),
   toCells: function (r) {
     const c = {
       "First name": r.first, "Last name": r.last, "Phone": r.phone, "Referral source": r.source, "Care for": r.careFor,
-      "Texts signed as": r.sender, "First contact": r.start, "Status": r.stopped ? "Stopped" : "Active",
-      "Stop reason": r.stopReason, "Stopped on": r.stoppedOn, "Notes": r.notes, "Deleted": r.removed ? "Yes" : "",
+      "Texts signed as": r.sender, "First contact": r.start, "Status": r.stopped ? "Inactive" : "Active",
+      "Inactive reason": r.stopReason, "Inactive since": r.stoppedOn, "Notes": r.notes, "Deleted": r.removed ? "Yes" : "",
       "Prospect ID": r.id, "Added by": r.addedBy, "Added on": r.addedOn, "Updated": r.updated
     };
     STEPS.forEach(function (s, i) {
@@ -68,7 +69,7 @@ const PROSPECTS = {
     return {
       id: c["Prospect ID"], first: c["First name"], last: c["Last name"], phone: c["Phone"], source: c["Referral source"],
       careFor: c["Care for"], sender: c["Texts signed as"], start: c["First contact"],
-      stopped: /^stop/i.test(c["Status"] || ""), stopReason: c["Stop reason"], stoppedOn: c["Stopped on"], notes: c["Notes"],
+      stopped: /^(stop|inactive)/i.test(c["Status"] || ""), stopReason: c["Inactive reason"], stoppedOn: c["Inactive since"], notes: c["Notes"],
       removed: yes_(c["Deleted"]), addedBy: c["Added by"], addedOn: c["Added on"], updated: c["Updated"],
       steps: STEPS.map(function (s) {
         const col = stepCols_(s);
@@ -82,7 +83,7 @@ const AUDIT = { name: "Audit log", headers: ["Time", "User", "Action", "Prospect
 const MESSAGES = { name: "Messages", headers: ["Step", "Days after first contact", "Message"] };
 const SOURCES = { name: "Referral sources", headers: ["Referral source"] };
 
-const DATE_HEADERS = ["First contact", "Stopped on"];
+const DATE_HEADERS = ["First contact", "Inactive since"];
 const TEXT_FIELDS = ["first", "last", "phone", "source", "careFor", "sender", "start", "notes"];
 
 // ---------- The page ----------
@@ -208,7 +209,7 @@ function markSent(id, i, sent, via) {
   });
 }
 
-/** Stops the follow-ups (no more emails or texts), or with stop = false starts them again. */
+/** Makes texting inactive (no more emails or texts), e.g. because they responded, or with stop = false active again. */
 function setStopped(id, stop, reason) {
   requireStaff_();
   reason = String(reason || "").trim().slice(0, 200);
@@ -217,8 +218,8 @@ function setStopped(id, stop, reason) {
     rec.stopped = !!stop;
     rec.stopReason = stop ? reason : "";
     rec.stoppedOn = stop ? todayIn_(tz) : "";
-    return stop ? { action: "Stopped follow-ups", details: reason || "No reason given" }
-      : { action: "Restarted follow-ups", details: "Texts that are still due will be emailed again" };
+    return stop ? { action: "Made texting inactive", details: reason || "No reason given" }
+      : { action: "Made texting active again", details: "Texts that are still due will be emailed again" };
   });
 }
 

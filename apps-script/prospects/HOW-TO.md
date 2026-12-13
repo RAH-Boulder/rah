@@ -86,10 +86,14 @@ Do this on a computer, signed in to **shana@seniorcareboulder.com**.
 
 Clicked by mistake? Click **Undo — I haven't sent it** on the page that opens.
 
-### If the prospect replies, becomes a client, or asks you to stop
-1. Open the link and click the prospect's name.
-2. Under **Stop follow-ups**, choose the reason and click **Stop follow-ups**.
-3. No more texts will be emailed for them.
+### If the prospect responds or isn't interested: make texting inactive
+1. Open the link. Find the prospect under **Texts to send now** or **All prospects**.
+2. Click the **Make inactive…** box next to them and choose the reason: **Responded**,
+   **Not interested**, **Became a client**, and so on.
+3. That's it. No more texts will be emailed for them. (Clicked the wrong one? Click **Undo**.)
+
+To start texting them again: tick **Show inactive and finished** under All prospects, then click
+**Make active** next to their name.
 
 ### Change the wording of a text
 In the Google Sheet, open the **Messages** tab and edit the **Message** column. Keep the words in

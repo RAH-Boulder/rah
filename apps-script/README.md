@@ -292,8 +292,8 @@ ready to copy, with a **Mark as sent** button. Files: `apps-script/prospects/Cod
   changes, so the prospect never gets the same text twice. Marked by mistake? Click **Undo**.
 - If a text was never marked sent and the next one becomes due, only the newer one is emailed,
   so the prospect doesn't get two texts back to back. The older one shows as "Not sent".
-- **Stop follow-ups** on a prospect (Responded, Became a client, Not interested, Asked us to stop
-  texting, …) and no more texts are emailed. **Start follow-ups again** undoes it.
+- **Make inactive…** next to each prospect on the main page (Responded, Not interested, Became a
+  client, Asked us to stop texting, …): no more texts are emailed. **Make active** undoes it.
 - The page lists **Texts to send now** with **Copy text** and **Open in Messages** (on a phone,
   opens a new text with the message filled in), what's **Coming up** in the next 7 days, and **All
   prospects** with each one's progress.
@@ -354,7 +354,8 @@ Deploy** keeps the same URL.
 
 You can edit the Prospects tab directly; **Updated** is filled in for you. The "Day N sent"
 columns hold when each text was marked sent, "sent by" who, and "emailed" when the reminder
-went out. To delete a prospect put `Yes` in **Deleted**. **Status** is `Active` or `Stopped`.
+went out. To delete a prospect put `Yes` in **Deleted**. **Status** is `Active` or `Inactive`
+(with the reason in **Inactive reason**).
 Edits made directly in the sheet are in the sheet's version history, not the Audit log.
 
 ## Troubleshooting

@@ -141,8 +141,8 @@ function getData(opened) {
 }
 
 /**
- * Adds or edits a prospect's details (not the sent/stopped status). When a new prospect's Day 1
- * text is due and `day1Sent` isn't ticked, the Day 1 email goes out straight away.
+ * Adds or edits a prospect's details (not the sent/stopped status). For a new prospect, unless
+ * `day1Sent` is ticked, the Day 1 email goes out straight away (whatever the first contact date).
  */
 function saveProspect(inc, day1Sent) {
   const user = requireStaff_();
@@ -182,7 +182,7 @@ function saveProspect(inc, day1Sent) {
   // A new prospect: email the Day 1 text now rather than waiting for tomorrow morning.
   if (added) {
     let emailError = "";
-    try { emailError = sendDueEmails_(added.id).errors.join(" "); } catch (err) { emailError = err.message; }
+    try { emailError = sendDueEmails_(added.id, true).errors.join(" "); } catch (err) { emailError = err.message; }
     return { prospect: readProspects_(SpreadsheetApp.getActiveSpreadsheet()).byId[added.id].rec, emailError: emailError };
   }
   return { prospect: readProspects_(SpreadsheetApp.getActiveSpreadsheet()).byId[String(inc.id)].rec };
@@ -296,7 +296,7 @@ function sendDueEmails() { sendDueEmails_(""); }
  * earlier text that was never marked sent isn't emailed again once a later one is due, so the
  * prospect never gets two texts in a row by mistake.
  */
-function sendDueEmails_(onlyId) {
+function sendDueEmails_(onlyId, firstNow) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -315,7 +315,8 @@ function sendDueEmails_(onlyId) {
     const errors = [];
     data.list.forEach(function (p) {
       if (onlyId && p.id !== onlyId) return;
-      const i = currentStep_(p, today);
+      // A prospect who was just added: the Day 1 email goes out now, whatever the first contact date.
+      const i = firstNow ? (p.stopped || p.removed || p.steps[0].sent ? -1 : 0) : currentStep_(p, today);
       if (i < 0 || p.steps[i].emailed) return;
       try { sendStepEmail_(to, p, i, steps[i], today); } catch (err) {
         const msg = "The " + steps[i].label + " email for " + displayName_(p) + " couldn't be sent: " + err.message;

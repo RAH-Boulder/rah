@@ -625,8 +625,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
         D.email = Object.assign({}, D.email, { lastError: { at: new Date().toISOString(), msg: res.emailError } }); render();
         $("email-problem").scrollIntoView({ block: "center" });
       }
-      else if (p.steps[0].sent) toast(name(p) + " added.");
-      else toast(name(p) + " added. The Day 1 text will be emailed on " + nice(p.start) + ".");
+      else toast(name(p) + " added.");
     } catch (err) { showError(err); }
     finally { $("save-btn").disabled = false; }
   });

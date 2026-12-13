@@ -168,6 +168,21 @@ Turn it on (once, after updating the script):
 **Caregivers → Turn off daily training emails** stops it. Google allows about 100 emails a day
 from a regular Gmail account, far more than this needs.
 
+## Training site completions
+
+The training site saves every completion to its own Google Sheet (Completions tab, see
+"Completions sheet" above). **Caregivers → Connect the training site** asks for that sheet's
+address, then checks it every hour: when a caregiver finishes the training, the matching
+caregiver here is marked completed (Last training = the day they finished, Training due moves
+on 11 months from the old due date, to a weekday), just like clicking **Mark completed**, so
+their reminder emails stop. Names are matched ignoring accents and anything in brackets.
+
+Each completion is listed in the **Training site** tab with what happened. Ones it can't match
+(no caregiver with that name, or two with the same name) are listed there to mark by hand.
+Training finished before you connected isn't changed, and a second completion within 6 months
+of the last one doesn't count twice. **Caregivers → Check the training site now** runs the check
+straight away.
+
 ## If you change the script later
 
 **Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy** keeps the

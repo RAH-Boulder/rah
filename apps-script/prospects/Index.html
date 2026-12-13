@@ -131,6 +131,7 @@ td .stop-select, td .btn { min-height: 32px; }
 td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 10px 16px; border-radius: 10px; font-size: .9rem; z-index: 50; max-width: calc(100vw - 32px); display: flex; gap: 14px; align-items: center; }
 #toast button { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; }
+.care-hint { display: block; font-weight: 400; margin-top: 4px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #error-box { background: var(--accent-soft); color: var(--accent); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
   </style>
@@ -206,7 +207,9 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
         <label>Prospect first name <input type="text" name="first" required autocomplete="off"></label>
         <label>Prospect last name <input type="text" name="last" required autocomplete="off"></label>
         <label>Mobile phone <input type="tel" name="phone" autocomplete="off" placeholder="(303) 555-0100"></label>
-        <label>Who's the care for? <input type="text" name="careFor" autocomplete="off" placeholder="e.g. Marilyn, or her mom"></label>
+        <label>Who's the care for? <input type="text" name="careFor" list="carefor-options" autocomplete="off" placeholder="mom, yourself, your loved one, or a name">
+          <datalist id="carefor-options"><option value="mom"><option value="yourself"><option value="your loved one"></datalist>
+          <span class="small muted care-hint" id="carefor-hint"></span></label>
         <label>Referral source
           <select name="sourceSel" id="source-sel"></select>
         </label>
@@ -517,6 +520,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     form.last.value = p ? p.last || "" : "";
     form.phone.value = p ? p.phone || "" : "";
     form.careFor.value = p ? p.careFor || "" : "";
+    careHint();
     form.sourceSel.value = p ? p.source || "" : "";
     form.start.value = p ? p.start : D.today;
     form.sender.value = p ? p.sender || "" : D.myName;
@@ -531,6 +535,12 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     $("source-other-wrap").hidden = !other;
     if (other) form.sourceOther.focus();
   });
+  // Shows how "Who's the care for?" reads in the texts, e.g. "…figuring out care for mom".
+  function careHint() {
+    const v = form.careFor.value.trim();
+    $("carefor-hint").textContent = "Reads in the text as: “…figuring out care for " + (v || "your loved one") + "”";
+  }
+  form.careFor.addEventListener("input", careHint);
   $("add-btn").addEventListener("click", () => openEdit(null));
   form.addEventListener("submit", async (e) => {
     e.preventDefault();

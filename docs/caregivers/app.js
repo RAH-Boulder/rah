@@ -5,7 +5,7 @@
   "use strict";
 
   const CONFIG = Object.assign({ expiringDays: 10, trainingDays: 30, trainingMonths: 11, sheetUrl: "", message: "" }, window.CAREGIVERS_CONFIG || {});
-  const VERSION = 11; // also bump the ?v= numbers in index.html
+  const VERSION = 12; // also bump the ?v= numbers in index.html
   const NEEDS_SCRIPT = 3; // SCRIPT_VERSION in apps-script/CaregiversSheet.gs this page needs
   const STORE_KEY = "rah-caregivers-v1";
   const FIELDS = ["first", "last", "email", "hireDate", "licenseExp", "insuranceExp", "trainingDue", "lastTraining", "notes"];
@@ -90,7 +90,8 @@
   const nameKey = (f, l) => `${f || ""} ${l || ""}`.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]+/g, " ").trim();
   const byId = id => state.caregivers.find(c => c.id === id);
   const active = () => state.caregivers.filter(c => !c.inactive);
-  const cmpName = (a, b) => (a.last || "").localeCompare(b.last || "") || (a.first || "").localeCompare(b.first || "");
+  const byText = (x, y) => (x || "").trim().localeCompare((y || "").trim(), undefined, { sensitivity: "base" });
+  const cmpName = (a, b) => byText(a.first, b.first) || byText(a.last, b.last); // first name A–Z, then last name
 
   let toastTimer = null, undoFn = null;
   function toast(msg, undo) {

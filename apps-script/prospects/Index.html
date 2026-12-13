@@ -185,7 +185,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
       <section class="card" id="all-card">
         <div class="card-head"><h2>All prospects</h2></div>
         <div class="list-tools">
-          <input type="search" id="search" placeholder="Search by name, care for, referral source or phone" aria-label="Search prospects">
+          <input type="search" id="search" placeholder="Search by name, care for or referral source" aria-label="Search prospects">
           <label class="check"><input type="checkbox" id="show-done"> Show inactive and finished</label>
         </div>
         <div class="table-wrap">
@@ -206,8 +206,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
       <div class="field-grid">
         <label>Prospect first name <input type="text" name="first" required autocomplete="off"></label>
         <label>Prospect last name <input type="text" name="last" required autocomplete="off"></label>
-        <label>Mobile phone (optional) <input type="tel" name="phone" autocomplete="off" placeholder="(303) 555-0100"></label>
-        <label>Who's the care for? <input type="text" name="careFor" list="carefor-options" autocomplete="off" placeholder="mom, yourself, your loved one, or a name">
+        <label>Who's the care for? <input type="text" name="careFor" list="carefor-options" autocomplete="off" placeholder="mom, yourself, your loved one">
           <datalist id="carefor-options"><option value="mom"><option value="yourself"><option value="your loved one"></datalist>
           <span class="small muted care-hint" id="carefor-hint"></span></label>
         <label>Referral source
@@ -280,9 +279,8 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     return String(tpl || "").replace(/\{(first|careFor|source|sender)\}/g, (_, k) => String(v[k] || "").trim());
   }
   function smsHref(p, text) {
-    let digits = String(p.phone || "").replace(/[^\d+]/g, "");
-    if (/^\d{10}$/.test(digits)) digits = "+1" + digits;
-    return digits ? "sms:" + digits + "?&body=" + encodeURIComponent(text) : "";
+    // Opens a new text with the message filled in; you choose the contact.
+    return "sms:?&body=" + encodeURIComponent(text);
   }
 
   // Each step: sent, now (the one to send), missed (a later one is already due), or upcoming.
@@ -333,8 +331,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
       return '<div class="due">' +
         '<div class="due-head"><button type="button" class="name-btn" data-open="' + esc(p.id) + '">' + esc(name(p)) + "</button>" +
         "<b>" + esc(s.label) + " text</b>" + '<span class="when' + (late > 0 ? "" : " today") + '">' + esc(when) + "</span></div>" +
-        '<div class="meta">' + esc(p.phone || "No phone") + (p.careFor ? " · care for " + esc(p.careFor) : "") +
-        (s.emailed ? " · emailed " + esc(stamp(s.emailed)) : "") + "</div>" +
+        '<div class="meta">' + [p.careFor ? "care for " + esc(p.careFor) : "", s.emailed ? "emailed " + esc(stamp(s.emailed)) : ""].filter(String).join(" · ") + "</div>" +
         '<div class="msg">' + esc(s.text) + "</div>" +
         '<div class="btn-row">' +
         '<button type="button" class="btn small" data-mark="' + esc(p.id) + '" data-step="' + s.i + '">✓ Mark sent</button>' +
@@ -363,7 +360,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     const q = $("search").value.trim().toLowerCase();
     const showDone = $("show-done").checked;
     const rows = list.filter((p) => (showDone || (!p.stopped && !finished(p))) &&
-      (!q || [name(p), p.careFor, p.source, p.phone].join(" ").toLowerCase().indexOf(q) >= 0))
+      (!q || [name(p), p.careFor, p.source].join(" ").toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => a.start < b.start ? 1 : a.start > b.start ? -1 : 0);
     $("all-rows").innerHTML = rows.map((p) => {
       const dots = stepStates(p).map((s) => '<span class="dot ' + s.state + '" title="' + esc(s.label + ": " +
@@ -392,7 +389,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
   function renderDetail(p) {
     current = p;
     $("d-name").textContent = name(p);
-    const info = [["Phone", p.phone || "—"], ["Care for", p.careFor || "—"], ["Referral source", p.source || "—"],
+    const info = [["Care for", p.careFor || "—"], ["Referral source", p.source || "—"],
       ["First contact", nice(p.start)], ["Sender's first name", p.sender || "—"], ["Status", null], ["Notes", p.notes || "—"],
       ["Added by", (p.addedBy || "—") + (p.addedOn ? ", " + stamp(p.addedOn) : "")]];
     $("d-info").innerHTML = info.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (v === null ? statusTag(p) : esc(v)) + "</dd>").join("");
@@ -452,7 +449,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
       const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
       try { document.execCommand("copy"); } finally { ta.remove(); }
     }
-    toast("Copied. Paste it into a text to " + (p.phone || p.first) + ", then click Mark sent.");
+    toast("Copied. Paste it into a text to " + name(p) + ", then click Mark sent.");
   }
 
   document.addEventListener("click", (e) => {
@@ -518,7 +515,6 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     form.dataset.updated = p ? p.updated : "";
     form.first.value = p ? p.first : "";
     form.last.value = p ? p.last || "" : "";
-    form.phone.value = p ? p.phone || "" : "";
     form.careFor.value = p ? p.careFor || "" : "";
     careHint();
     form.sourceSel.value = p ? p.source || "" : "";
@@ -547,7 +543,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     const source = form.sourceSel.value === "__other" ? form.sourceOther.value.trim() : form.sourceSel.value;
     const inc = {
       id: form.dataset.id, updated: form.dataset.updated,
-      first: form.first.value.trim(), last: form.last.value.trim(), phone: form.phone.value.trim(),
+      first: form.first.value.trim(), last: form.last.value.trim(),
       careFor: form.careFor.value.trim(), source: source, start: form.start.value,
       sender: form.sender.value.trim(), notes: form.notes.value.trim()
     };

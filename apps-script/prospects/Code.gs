@@ -48,13 +48,13 @@ function stepCols_(s) { return { sent: s.label + " sent", by: s.label + " sent b
 const PROSPECTS = {
   name: "Prospects",
   id: "Prospect ID",
-  headers: ["First name", "Last name", "Phone", "Referral source", "Care for", "Sender's first name", "First contact",
+  headers: ["First name", "Last name", "Referral source", "Care for", "Sender's first name", "First contact",
     "Status", "Inactive reason", "Inactive since", "Notes"]
     .concat([].concat.apply([], STEPS.map(function (s) { const c = stepCols_(s); return [c.sent, c.by, c.emailed]; })))
     .concat(["Deleted", "Prospect ID", "Added by", "Added on", "Updated"]),
   toCells: function (r) {
     const c = {
-      "First name": r.first, "Last name": r.last, "Phone": r.phone, "Referral source": r.source, "Care for": r.careFor,
+      "First name": r.first, "Last name": r.last, "Referral source": r.source, "Care for": r.careFor,
       "Sender's first name": r.sender, "First contact": r.start, "Status": r.stopped ? "Inactive" : "Active",
       "Inactive reason": r.stopReason, "Inactive since": r.stoppedOn, "Notes": r.notes, "Deleted": r.removed ? "Yes" : "",
       "Prospect ID": r.id, "Added by": r.addedBy, "Added on": r.addedOn, "Updated": r.updated
@@ -67,7 +67,7 @@ const PROSPECTS = {
   },
   fromCells: function (c) {
     return {
-      id: c["Prospect ID"], first: c["First name"], last: c["Last name"], phone: c["Phone"], source: c["Referral source"],
+      id: c["Prospect ID"], first: c["First name"], last: c["Last name"], source: c["Referral source"],
       careFor: c["Care for"], sender: c["Sender's first name"], start: c["First contact"],
       stopped: /^(stop|inactive)/i.test(c["Status"] || ""), stopReason: c["Inactive reason"], stoppedOn: c["Inactive since"], notes: c["Notes"],
       removed: yes_(c["Deleted"]), addedBy: c["Added by"], addedOn: c["Added on"], updated: c["Updated"],
@@ -84,7 +84,7 @@ const MESSAGES = { name: "Messages", headers: ["Step", "Days after first contact
 const SOURCES = { name: "Referral sources", headers: ["Referral source"] };
 
 const DATE_HEADERS = ["First contact", "Inactive since"];
-const TEXT_FIELDS = ["first", "last", "phone", "source", "careFor", "sender", "start", "notes"];
+const TEXT_FIELDS = ["first", "last", "source", "careFor", "sender", "start", "notes"];
 
 // ---------- The page ----------
 function doGet(e) {
@@ -345,7 +345,7 @@ function sendStepEmail_(to, p, i, step, today, test) {
     '<div style="font:15px/1.5 Arial,sans-serif;color:#1f2a37;max-width:600px">' +
     "<p>It's time to send the <b>" + escapeHtml_(step.label) + "</b> text" + escapeHtml_(late) + " to <b>" + escapeHtml_(name) + "</b>.</p>" +
     '<table style="border-collapse:collapse;margin:0 0 12px">' +
-    row_("Phone", p.phone || "—") + row_("Care for", p.careFor || "—") + row_("Referral source", p.source || "—") +
+    row_("Care for", p.careFor || "—") + row_("Referral source", p.source || "—") +
     row_("First contact", niceDate_(p.start)) + row_("Sender's first name", p.sender || "—") + "</table>" +
     '<div style="background:#f6f3ee;border:1px solid #e3ddd3;border-radius:8px;padding:12px 14px;white-space:pre-wrap">' + escapeHtml_(text) + "</div>" +
     (test ? '<p style="font-size:13px;color:#5b6573">This is a test with a made-up prospect. Real emails have a <b>Mark as sent</b> button here.</p>' : markUrl
@@ -355,7 +355,7 @@ function sendStepEmail_(to, p, i, step, today, test) {
         "and by whom. If someone already marked it, the button just tells you so — nothing is sent twice.</p>"
       : '<p style="font-size:13px;color:#5b6573">Open ' + APP_NAME + " and mark this text as sent once you've sent it.</p>") +
     '<p style="font-size:12px;color:#5b6573">Sent automatically by ' + APP_NAME + ". Contains confidential information: don't forward outside the agency.</p></div>";
-  const plain = "It's time to send the " + step.label + " text" + late + " to " + name + " (" + (p.phone || "no phone") + ").\n\n" + text +
+  const plain = "It's time to send the " + step.label + " text" + late + " to " + name + ".\n\n" + text +
     (markUrl ? "\n\nMark as sent: " + markUrl : "");
   MailApp.sendEmail({
     to: to.join(","),
@@ -431,7 +431,7 @@ function menuSendNow() {
 function menuTest() {
   const me = Session.getEffectiveUser().getEmail();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sample = { id: "test", first: "Chris", last: "Sample", phone: "(303) 555-0100", source: "our website", careFor: "Marilyn",
+  const sample = { id: "test", first: "Chris", last: "Sample", source: "our website", careFor: "Marilyn",
     sender: staffName_(me), start: todayIn_(ss.getSpreadsheetTimeZone()), steps: [] };
   sendStepEmail_([me], sample, 0, messages_(ss)[0], sample.start, true); // no Mark as sent button in a test
   SpreadsheetApp.getUi().alert("A test email (with a made-up prospect) was sent to " + me + "." +
@@ -544,7 +544,7 @@ function audit_(ss, user, action, prospect, id, details) {
 }
 
 const LABELS = {
-  first: "First name", last: "Last name", phone: "Phone", source: "Referral source", careFor: "Care for",
+  first: "First name", last: "Last name", source: "Referral source", careFor: "Care for",
   sender: "Sender's first name", start: "First contact", notes: "Notes"
 };
 function changes_(a, b) {

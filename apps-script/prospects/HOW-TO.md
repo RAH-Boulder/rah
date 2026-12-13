@@ -16,9 +16,9 @@ Do this on a computer, signed in to **shana@seniorcareboulder.com**.
 
 ### Step 3: Paste in the first file (Code.gs)
 1. In a new tab, open the code on GitHub:
-   https://github.com/shana-a11y/rah/blob/main/apps-script/prospects/Code.gs
+   https://github.com/RAH-Boulder/rah/blob/main/apps-script/prospects/Code.gs
    (Until the code is merged into main, use this link instead:
-   https://github.com/shana-a11y/rah/blob/claude/eager-planck-r32ik1/apps-script/prospects/Code.gs)
+   https://github.com/RAH-Boulder/rah/blob/claude/eager-planck-r32ik1/apps-script/prospects/Code.gs)
 2. Click the **Copy raw file** button (two overlapping squares, top right of the code).
 3. Go back to the Apps Script tab. Click inside the code area, press **Ctrl+A** (Mac: **Cmd+A**) to
    select everything, then **Ctrl+V** (Mac: **Cmd+V**) to paste over it.
@@ -28,8 +28,8 @@ Do this on a computer, signed in to **shana@seniorcareboulder.com**.
 1. In Apps Script, click the **+** next to **Files**, then **HTML**.
 2. Type the name **Index** (capital I, nothing else) and press Enter.
 3. Open the second file on GitHub:
-   https://github.com/shana-a11y/rah/blob/main/apps-script/prospects/Index.html
-   (or, until merged: https://github.com/shana-a11y/rah/blob/claude/eager-planck-r32ik1/apps-script/prospects/Index.html)
+   https://github.com/RAH-Boulder/rah/blob/main/apps-script/prospects/Index.html
+   (or, until merged: https://github.com/RAH-Boulder/rah/blob/claude/eager-planck-r32ik1/apps-script/prospects/Index.html)
 4. Click **Copy raw file**, go back to Apps Script, select everything in **Index.html**, and paste over it.
 5. Click **Save**.
 

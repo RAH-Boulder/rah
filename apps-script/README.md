@@ -145,6 +145,29 @@ due dates — fill in **Training due** yourself for rows added in the sheet, or 
 caregivers on the page instead. To delete someone put `Yes` in **Deleted** (deleting the
 row outright would bring it back from computers that still have it).
 
+## Annual training emails
+
+The script emails each caregiver the training reminder 30 days before their training is due,
+then once a week, then the day before it's due (none after the due date). It's sent from the
+Google account that owns the script, signed "Shana", with a link to the training site. Marking
+training completed moves the due date on, which stops the emails until 30 days before the next one. **Reminder sent for** / **Reminder sent on** record what was sent; the
+page shows it under each name in the Annual training list. Inactive caregivers and anyone without
+an **Email** are skipped. The wording is `TRAINING_EMAIL` near the top of the script.
+
+Turn it on (once, after updating the script):
+
+1. Reload the Google Sheet. A **Caregivers** menu appears next to Help.
+2. **Caregivers → Send me a test training email.** Google asks you to allow sending email
+   (same "unverified app" steps as before). Check the test in your inbox.
+3. Add emails: make a tab named **Emails** with columns First Name · Last Name · Email, paste
+   your list, then **Caregivers → Fill in emails from the Emails tab**. It matches by name and
+   lists anyone it couldn't find. (Emails can also be typed on the page when adding or editing.)
+4. **Caregivers → Turn on daily training emails.** It shows who would be emailed right now and
+   asks before sending. After that it runs every morning around 8–9 am.
+
+**Caregivers → Turn off daily training emails** stops it. Google allows about 100 emails a day
+from a regular Gmail account, far more than this needs.
+
 ## If you change the script later
 
 **Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy** keeps the

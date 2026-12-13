@@ -12,32 +12,236 @@
  * this script's properties (Project Settings > Script properties > PASSCODE). Wrong
  * passcodes are slowed down, but the right one always works, so nobody can lock you out.
  * Use at least 12 characters; the page shows a warning if the passcode is shorter.
+ *
+ * Annual training emails: once turned on (Caregivers menu > Turn on daily training
+ * emails), every morning each active caregiver with an email gets TRAINING_EMAIL from your
+ * Google account 30 days before their training is due, then once a week, then the day before
+ * it's due. No emails after the due date. Marking training completed moves the due date on,
+ * which stops these and starts the next round 30 days before the new date.
  */
 
 const CAREGIVERS = {
   name: "Caregivers",
   id: "Caregiver ID",
   headers: ["First name", "Last name", "Hire date", "License expires", "Insurance expires", "Training due",
-    "Last training", "Notes", "Inactive", "Deleted", "Caregiver ID", "Updated"],
+    "Last training", "Notes", "Inactive", "Deleted", "Caregiver ID", "Updated", "Email",
+    "Reminder sent for", "Reminder sent on"],
   toCells: function (r) {
     if (r.removed) return { "Caregiver ID": r.id, "Deleted": "Yes", "Updated": r.updated };
-    return {
+    const cells = {
       "First name": r.first, "Last name": r.last, "Hire date": r.hireDate, "License expires": r.licenseExp,
       "Insurance expires": r.insuranceExp, "Training due": r.trainingDue, "Last training": r.lastTraining,
       "Notes": r.notes, "Inactive": r.inactive ? "Yes" : "", "Deleted": "", "Caregiver ID": r.id, "Updated": r.updated
     };
+    // An older copy of the page doesn't know about emails; never let it blank one out.
+    if (typeof r.email === "string") cells["Email"] = r.email;
+    // "Reminder sent for/on" are only ever written by the training emails below.
+    return cells;
   },
   fromCells: function (c) {
     return {
       id: c["Caregiver ID"], first: c["First name"], last: c["Last name"], hireDate: c["Hire date"],
       licenseExp: c["License expires"], insuranceExp: c["Insurance expires"], trainingDue: c["Training due"],
       lastTraining: c["Last training"], notes: c["Notes"], inactive: yes(c["Inactive"]),
-      removed: yes(c["Deleted"]), updated: c["Updated"]
+      removed: yes(c["Deleted"]), updated: c["Updated"], email: c["Email"],
+      reminderFor: c["Reminder sent for"], reminderOn: c["Reminder sent on"]
     };
   }
 };
 
-const DATE_HEADERS = ["Hire date", "License expires", "Insurance expires", "Training due", "Last training"];
+const DATE_HEADERS = ["Hire date", "License expires", "Insurance expires", "Training due", "Last training",
+  "Reminder sent for", "Reminder sent on"];
+
+// ---------- Annual training email ----------
+const REMINDER_DAYS = 30;            // first email this many days before the due date
+const REMINDER_EVERY = 7;            // then every this many days, plus the day before
+
+/** Should this caregiver get the training email today? (dates are "yyyy-MM-dd") */
+function emailDueToday(c, today) {
+  if (c.removed || c.inactive || !/^\d{4}-\d{2}-\d{2}$/.test(c.trainingDue)) return false;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(c.email || "").trim())) return false;
+  // Training already done for this due date (completed within 60 days before it, or later)?
+  if (/^\d{4}-\d{2}-\d{2}$/.test(c.lastTraining) && dayDiff(c.lastTraining, c.trainingDue) <= 60) return false;
+  const left = dayDiff(today, c.trainingDue);
+  if (left < 1 || left > REMINDER_DAYS) return false;            // not yet, or due date reached
+  if (c.reminderFor !== c.trainingDue || !c.reminderOn) return true; // first email for this due date
+  if (c.reminderOn === today) return false;                       // already sent today
+  return left === 1 || dayDiff(c.reminderOn, today) >= REMINDER_EVERY; // day before, or weekly
+}
+function dayDiff(a, b) { // b - a in days
+  const p = function (s) { const x = s.split("-").map(Number); return Date.UTC(x[0], x[1] - 1, x[2]); };
+  return Math.round((p(b) - p(a)) / 864e5);
+}
+const SIGN_OFF_NAME = "Shana";
+const TRAINING_LINK = "https://rah-boulder.github.io/rah/carer-training/";
+const TRAINING_SUBJECT = "Your Annual Caregiver Training is due {DUE DATE}";
+// {NAME} = first name, {DUE DATE} = e.g. January 11, 2027, [text](link) = a link.
+const TRAINING_EMAIL = [
+  "Dear {NAME},",
+  "",
+  "We're reaching out because our records show that it's time for you to complete your Annual Caregiver Training. Please complete it by {DUE DATE}.",
+  "",
+  "This training is mandatory and required by state regulations to continue working at the company.",
+  "",
+  "[Please click here to complete your annual caregiver training](" + TRAINING_LINK + ")",
+  "",
+  "The training only takes 1.5 hours, and you'll be paid for it.",
+  "",
+  "It only takes 3 simple steps:",
+  "1. Watch the training video.",
+  "2. Pass the quiz with a score of 80% or higher.",
+  "3. Sign the online acknowledgement form.",
+  "",
+  "If you need help accessing or completing the training, please reach out—we're happy to help. Thank you for taking care of this and for the care you bring to our clients!",
+  "",
+  "Best,",
+  SIGN_OFF_NAME
+].join("\n");
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu("Caregivers")
+    .addItem("Fill in emails from the Emails tab", "fillEmailsFromTab")
+    .addItem("Send me a test training email", "sendTestTrainingEmail")
+    .addSeparator()
+    .addItem("Turn on daily training emails", "turnOnDailyEmails")
+    .addItem("Turn off daily training emails", "turnOffDailyEmails")
+    .addToUi();
+}
+
+/** Runs every morning once turned on. Emails each caregiver once per training due date. */
+function sendTrainingEmails() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const tz = ss.getSpreadsheetTimeZone();
+    const sheet = tab(ss, CAREGIVERS);
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) return [];
+    const rows = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
+    const col = function (h) { return headers.indexOf(h) + 1; };
+    const today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+    const sent = [];
+    rows.forEach(function (row, i) {
+      const c = CAREGIVERS.fromCells(rowCells(headers, row, tz));
+      if (!emailDueToday(c, today)) return;
+      const email = String(c.email).trim();
+      if (MailApp.getRemainingDailyQuota() < 1) return;
+      sendTrainingEmail(email, c.first, c.trainingDue);
+      sheet.getRange(i + 2, col("Reminder sent for")).setNumberFormat("@").setValue(c.trainingDue);
+      sheet.getRange(i + 2, col("Reminder sent on")).setNumberFormat("@").setValue(today);
+      sent.push(c.first + " " + c.last);
+    });
+    return sent;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function sendTrainingEmail(to, firstName, due) {
+  const [y, m, d] = due.split("-").map(Number);
+  const dueText = Utilities.formatDate(new Date(y, m - 1, d, 12), "GMT", "MMMM d, yyyy");
+  const fill = function (t) { return t.replace(/\{NAME\}/g, String(firstName || "").trim()).replace(/\{DUE DATE\}/g, dueText); };
+  const text = fill(TRAINING_EMAIL);
+  const html = text.split("\n").map(function (line) {
+    return htmlEsc(line).replace(/\[([^\]]+)\]\((https:[^)\s]+)\)/g, '<a href="$2">$1</a>');
+  }).join("<br>");
+  MailApp.sendEmail({
+    to: to, subject: fill(TRAINING_SUBJECT), name: SIGN_OFF_NAME,
+    body: text.replace(/\[([^\]]+)\]\((https:[^)\s]+)\)/g, "$1: $2"),
+    htmlBody: '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5">' + html + "</div>"
+  });
+}
+
+function sendTestTrainingEmail() {
+  const me = Session.getEffectiveUser().getEmail();
+  const due = Utilities.formatDate(new Date(Date.now() + 30 * 864e5), "GMT", "yyyy-MM-dd");
+  sendTrainingEmail(me, "Caregiver", due);
+  SpreadsheetApp.getUi().alert("A test training email was sent to " + me + ".");
+}
+
+function turnOnDailyEmails() {
+  const ui = SpreadsheetApp.getUi();
+  const due = whoWouldBeEmailed();
+  const ok = ui.alert("Turn on daily training emails?",
+    "Caregivers get the training email 30 days before it's due, then once a week, then the day before." +
+    (due.length ? "\n\nRight now that sends to: " + due.join(", ") + "." : "\n\nNobody is due right now."),
+    ui.ButtonSet.OK_CANCEL);
+  if (ok !== ui.Button.OK) return;
+  turnOffDailyEmails(true);
+  ScriptApp.newTrigger("sendTrainingEmails").timeBased().everyDays(1).atHour(8).create();
+  const sent = sendTrainingEmails();
+  ui.alert("Daily training emails are on (around 8–9 am)." + (sent.length ? "\n\nSent just now to: " + sent.join(", ") + "." : ""));
+}
+
+function turnOffDailyEmails(quiet) {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "sendTrainingEmails") ScriptApp.deleteTrigger(t);
+  });
+  if (quiet !== true) SpreadsheetApp.getUi().alert("Daily training emails are off.");
+}
+
+function whoWouldBeEmailed() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone();
+  const sheet = tab(ss, CAREGIVERS);
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+  if (sheet.getLastRow() < 2) return [];
+  const today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues()
+    .map(function (row) { return CAREGIVERS.fromCells(rowCells(headers, row, tz)); })
+    .filter(function (c) { return emailDueToday(c, today); })
+    .map(function (c) { return c.first + " " + c.last; });
+}
+
+/**
+ * One-time helper: paste First Name / Last Name / Email into a tab named "Emails", then use
+ * Caregivers > Fill in emails from the Emails tab. Matches by name (ignoring accents and "(HP)").
+ */
+function fillEmailsFromTab() {
+  const ui = SpreadsheetApp.getUi();
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone();
+  const src = ss.getSheetByName("Emails");
+  if (!src) { ui.alert('Make a tab named "Emails" with columns First Name, Last Name, Email, and paste your list into it.'); return; }
+  const list = src.getDataRange().getValues().filter(function (r) { return /@/.test(String(r[2] || "")); });
+  const byName = {};
+  list.forEach(function (r) { byName[nameKey(r[0], r[1])] = { email: String(r[2]).trim(), used: false }; });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let filled = 0;
+  try {
+    const sheet = tab(ss, CAREGIVERS);
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    const lastRow = sheet.getLastRow();
+    const rows = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, headers.length).getValues() : [];
+    const now = new Date().toISOString();
+    rows.forEach(function (row, i) {
+      const c = CAREGIVERS.fromCells(rowCells(headers, row, tz));
+      if (c.removed) return;
+      const hit = byName[nameKey(c.first, c.last)];
+      if (!hit) return;
+      hit.used = true;
+      if (String(c.email || "") === hit.email) return;
+      sheet.getRange(i + 2, headers.indexOf("Email") + 1).setNumberFormat("@").setValue(clean(hit.email, "Email"));
+      sheet.getRange(i + 2, headers.indexOf("Updated") + 1).setNumberFormat("@").setValue(now);
+      filled++;
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  const missing = list.filter(function (r) { return !byName[nameKey(r[0], r[1])].used; }).map(function (r) { return r[0] + " " + r[1]; });
+  ui.alert("Filled in " + filled + " email" + (filled === 1 ? "" : "s") + "." +
+    (missing.length ? "\n\nNot on the Caregivers tab (add them on the page first): " + missing.join(", ") + "." : ""));
+}
+
+function nameKey(f, l) {
+  return (String(f || "") + " " + String(l || "")).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-z]+/g, " ").trim();
+}
+
+function htmlEsc(s) {
+  return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
+}
 
 function doPost(e) {
   let data;
@@ -200,6 +404,7 @@ function yes(v) { return /^(yes|y|true|x|✓)$/i.test(String(v || "").trim()); }
 function clean(v, header) {
   let s = String(v == null ? "" : v).slice(0, 2000);
   if (DATE_HEADERS.indexOf(header) >= 0 && s && !/^\d{4}-\d{2}-\d{2}$/.test(s)) s = "";
+  if (header === "Email") s = s.trim().slice(0, 200);
   if (/^[=+\-@]/.test(s)) s = "'" + s;
   return s;
 }

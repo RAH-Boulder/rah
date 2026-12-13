@@ -11,6 +11,10 @@ midnight) it re-checks today's date and shows:
   ("Hi Doreena! It looks like your car insurance is expiring soon on 11/20…").
 - **Annual training due**: anyone overdue, or due in the next 30 days. **Mark completed**
   records the date and sets the next due date.
+- Each person in the training list shows whether their **training email** went out. The
+  Google Sheet's script emails them once per due date, each morning (setup:
+  `apps-script/README.md`, "Annual training emails"). Add or change emails in the
+  caregiver's edit box.
 - **Missing dates**: active caregivers with no hire date, license or insurance date.
 - **All caregivers**: the full list, searchable and sortable. Click a row to edit.
 - **Make inactive** (on every row and in the edit box) takes someone off all the lists

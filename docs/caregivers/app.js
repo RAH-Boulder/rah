@@ -183,6 +183,7 @@
         </div>
         <div class="row-btns">
           <button type="button" class="btn small" data-done="${esc(r.c.id)}">Mark completed</button>
+          ${textDue(r.c) ? `<button type="button" class="btn small ghost" data-text="${esc(r.c.id)}">Copy text message</button>` : ""}
           <button type="button" class="btn small ghost grey" data-inactive="${esc(r.c.id)}">Make inactive</button>
         </div>
       </div>`;
@@ -242,7 +243,7 @@
 
   // ---------- Clicks ----------
   document.addEventListener("click", e => {
-    const t = e.target.closest("[data-edit],[data-done],[data-renew],[data-copy],[data-inactive],[data-active],[data-sort],[data-close]");
+    const t = e.target.closest("[data-edit],[data-done],[data-text],[data-renew],[data-copy],[data-inactive],[data-active],[data-sort],[data-close]");
     if (!t) return;
     if (t.dataset.close !== undefined) { t.closest("dialog").close(); return; }
     if (t.dataset.sort) {
@@ -250,6 +251,7 @@
       save(); renderRoster(); return;
     }
     if (t.dataset.done) { openDone(t.dataset.done); return; }
+    if (t.dataset.text) { copyTrainingText(t.dataset.text); return; }
     if (t.dataset.inactive) { setInactive(t.dataset.inactive, true); return; }
     if (t.dataset.active) { setInactive(t.dataset.active, false); return; }
     if (t.dataset.renew) { openRenew(t.dataset.renew, t.dataset.item); return; }
@@ -265,6 +267,25 @@
   $("#show-inactive").addEventListener("change", e => { state.settings.showInactive = e.target.checked; save(); renderRoster(); });
   $("#add-btn").addEventListener("click", () => openEdit(null));
   document.querySelector('a[href="#missing-card"]').addEventListener("click", () => { $("#missing-card details").open = true; });
+
+  // A week after the first training email (or once overdue), offer a short text message.
+  function textDue(c) {
+    const left = daysBetween(today(), c.trainingDue);
+    if (left < 0) return true;
+    if (c.reminderFor !== c.trainingDue) return false; // no email yet for this due date
+    if (isDate(c.firstEmailOn) && c.reminderFor === c.trainingDue) return daysBetween(c.firstEmailOn, today()) >= 7;
+    return left <= CONFIG.trainingDays - 7; // older records: the first email goes out 30 days before
+  }
+  async function copyTrainingText(id) {
+    const c = byId(id);
+    if (!c) return;
+    const late = daysBetween(today(), c.trainingDue) < 0;
+    const date = new Date(ms(c.trainingDue)).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "numeric", day: "numeric" }).replace(",", "");
+    const text = (late ? CONFIG.trainingTextLate : CONFIG.trainingText)
+      .replace(/\{first\}/g, c.first || "").replace(/\{date\}/g, date).replace(/\{link\}/g, CONFIG.trainingLink);
+    try { await navigator.clipboard.writeText(text); toast("Text copied — paste it into a text message to " + (c.first || "them") + "."); }
+    catch (err) { window.prompt("Copy this text:", text); }
+  }
 
   async function copyMessage(id, key) {
     const c = byId(id), it = ITEMS.find(i => i.key === key);
@@ -456,7 +477,8 @@
       if (!lc || su >= (lc.updated || "")) {
         if (!sc.first && !sc.last) return;
         const rec = { id: sc.id, inactive: !!sc.inactive, updated: su,
-          reminderFor: parseDate(sc.reminderFor) || "", reminderOn: parseDate(sc.reminderOn) || "" };
+          reminderFor: parseDate(sc.reminderFor) || "", reminderOn: parseDate(sc.reminderOn) || "",
+          firstEmailOn: parseDate(sc.firstEmailOn) || "" };
         FIELDS.forEach(f => { rec[f] = String(sc[f] || ""); });
         DATE_FIELDS.forEach(f => { const d = parseDate(rec[f]); rec[f] = d || ""; });
         if (lc) Object.assign(lc, rec); else local.set(sc.id, rec);

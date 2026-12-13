@@ -28,7 +28,7 @@ const CAREGIVERS = {
   id: "Caregiver ID",
   headers: ["First name", "Last name", "Hire date", "License expires", "Insurance expires", "Training due",
     "Last training", "Notes", "Inactive", "Deleted", "Caregiver ID", "Updated", "Email",
-    "Reminder sent for", "Reminder sent on"],
+    "Reminder sent for", "Reminder sent on", "First email sent"],
   toCells: function (r) {
     if (r.removed) return { "Caregiver ID": r.id, "Deleted": "Yes", "Updated": r.updated };
     const cells = {
@@ -47,13 +47,13 @@ const CAREGIVERS = {
       licenseExp: c["License expires"], insuranceExp: c["Insurance expires"], trainingDue: c["Training due"],
       lastTraining: c["Last training"], notes: c["Notes"], inactive: yes(c["Inactive"]),
       removed: yes(c["Deleted"]), updated: c["Updated"], email: c["Email"],
-      reminderFor: c["Reminder sent for"], reminderOn: c["Reminder sent on"]
+      reminderFor: c["Reminder sent for"], reminderOn: c["Reminder sent on"], firstEmailOn: c["First email sent"]
     };
   }
 };
 
 const DATE_HEADERS = ["Hire date", "License expires", "Insurance expires", "Training due", "Last training",
-  "Reminder sent for", "Reminder sent on"];
+  "Reminder sent for", "Reminder sent on", "First email sent"];
 
 // ---------- Annual training email ----------
 const REMINDER_DAYS = 30;            // first email this many days before the due date
@@ -166,6 +166,7 @@ function sendTrainingEmails() {
       sendTrainingEmail(email, c.first, c.trainingDue, reminder, today);
       sheet.getRange(i + 2, col("Reminder sent for")).setNumberFormat("@").setValue(c.trainingDue);
       sheet.getRange(i + 2, col("Reminder sent on")).setNumberFormat("@").setValue(today);
+      if (!reminder) sheet.getRange(i + 2, col("First email sent")).setNumberFormat("@").setValue(today);
       sent.push(c.first + " " + c.last);
     });
     return sent;

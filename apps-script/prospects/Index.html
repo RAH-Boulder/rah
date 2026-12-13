@@ -212,7 +212,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
         </label>
         <label id="source-other-wrap" hidden>Other referral source <input type="text" name="sourceOther" autocomplete="off"></label>
         <label>First contact (Day 1) <input type="date" name="start" required></label>
-        <label>Sign texts as <input type="text" name="sender" autocomplete="off"></label>
+        <label>Sender's first name <input type="text" name="sender" autocomplete="off"></label>
       </div>
       <label>Notes <textarea name="notes" rows="2"></textarea></label>
       <label class="check" id="day1-wrap"><input type="checkbox" name="day1Sent"> I've already sent the Day 1 text (otherwise it's emailed now)</label>
@@ -390,7 +390,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     current = p;
     $("d-name").textContent = name(p);
     const info = [["Phone", p.phone || "—"], ["Care for", p.careFor || "—"], ["Referral source", p.source || "—"],
-      ["First contact", nice(p.start)], ["Texts signed as", p.sender || "—"], ["Status", null], ["Notes", p.notes || "—"],
+      ["First contact", nice(p.start)], ["Sender's first name", p.sender || "—"], ["Status", null], ["Notes", p.notes || "—"],
       ["Added by", (p.addedBy || "—") + (p.addedOn ? ", " + stamp(p.addedOn) : "")]];
     $("d-info").innerHTML = info.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (v === null ? statusTag(p) : esc(v)) + "</dd>").join("");
     $("d-steps").innerHTML = stepStates(p).map((s) => {

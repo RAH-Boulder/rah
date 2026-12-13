@@ -65,7 +65,7 @@ Do this on a computer, signed in to **shana@seniorcareboulder.com**.
 ### Step 8: Give access to staff
 1. In the Google Sheet, click the **Staff** tab at the bottom.
 2. For each person, type their work email in the **Email** column and their first name in the
-   **Name** column (that's the name their texts are signed with).
+   **Name** column (that's filled in as the sender's first name in their texts).
 3. You and caremanager@seniorcareboulder.com already have access. You don't need to add yourselves.
 4. Send everyone the Web app URL and ask them to bookmark it (on their phone too).
 

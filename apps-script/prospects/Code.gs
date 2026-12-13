@@ -29,7 +29,7 @@ const APP_NAME = "Prospect Follow-ups";
 // Same as the Excel template: Day 2 = +1, Day 3 = +2, Day 14 = +14, Day 45 = +45.
 // The wording is kept in the sheet's "Messages" tab (created from these the first time) and can
 // be changed there. Placeholders: {first} prospect's first name, {careFor} who the care is for,
-// {source} referral source, {sender} the staff member's name the texts are signed with.
+// {source} referral source, {sender} the sender's first name.
 const STEPS = [
   { label: "Day 1", offset: 0, text: "Hi {first} - this is {sender} with Right at Home. We received your home care inquiry from {source}. I just left you a voicemail but wanted to text so you have my contact info here too. I know you may be getting a lot of calls today and things can feel overwhelming when you're figuring out care for {careFor} so I'm happy to help however I can. Quick question so I know how best to help — are you mostly looking for 1) help soon, 2) planning ahead, or 3) just gathering information right now? - {sender} from Right at Home" },
   { label: "Day 2", offset: 1, text: "Hey {first} - I just wanted to circle back to check in.  I know it can feel like you're spinning a million plates while trying to arrange the best future for {careFor}.  I'm available anytime.  You can learn a bit more about us on our website:  www.rightathome.net/boulder. I've also emailed you some resource guides other families have found helpful. - {sender} from Right at Home" },
@@ -48,14 +48,14 @@ function stepCols_(s) { return { sent: s.label + " sent", by: s.label + " sent b
 const PROSPECTS = {
   name: "Prospects",
   id: "Prospect ID",
-  headers: ["First name", "Last name", "Phone", "Referral source", "Care for", "Texts signed as", "First contact",
+  headers: ["First name", "Last name", "Phone", "Referral source", "Care for", "Sender's first name", "First contact",
     "Status", "Inactive reason", "Inactive since", "Notes"]
     .concat([].concat.apply([], STEPS.map(function (s) { const c = stepCols_(s); return [c.sent, c.by, c.emailed]; })))
     .concat(["Deleted", "Prospect ID", "Added by", "Added on", "Updated"]),
   toCells: function (r) {
     const c = {
       "First name": r.first, "Last name": r.last, "Phone": r.phone, "Referral source": r.source, "Care for": r.careFor,
-      "Texts signed as": r.sender, "First contact": r.start, "Status": r.stopped ? "Inactive" : "Active",
+      "Sender's first name": r.sender, "First contact": r.start, "Status": r.stopped ? "Inactive" : "Active",
       "Inactive reason": r.stopReason, "Inactive since": r.stoppedOn, "Notes": r.notes, "Deleted": r.removed ? "Yes" : "",
       "Prospect ID": r.id, "Added by": r.addedBy, "Added on": r.addedOn, "Updated": r.updated
     };
@@ -68,7 +68,7 @@ const PROSPECTS = {
   fromCells: function (c) {
     return {
       id: c["Prospect ID"], first: c["First name"], last: c["Last name"], phone: c["Phone"], source: c["Referral source"],
-      careFor: c["Care for"], sender: c["Texts signed as"], start: c["First contact"],
+      careFor: c["Care for"], sender: c["Sender's first name"], start: c["First contact"],
       stopped: /^(stop|inactive)/i.test(c["Status"] || ""), stopReason: c["Inactive reason"], stoppedOn: c["Inactive since"], notes: c["Notes"],
       removed: yes_(c["Deleted"]), addedBy: c["Added by"], addedOn: c["Added on"], updated: c["Updated"],
       steps: STEPS.map(function (s) {
@@ -346,7 +346,7 @@ function sendStepEmail_(to, p, i, step, today, test) {
     "<p>It's time to send the <b>" + escapeHtml_(step.label) + "</b> text" + escapeHtml_(late) + " to <b>" + escapeHtml_(name) + "</b>.</p>" +
     '<table style="border-collapse:collapse;margin:0 0 12px">' +
     row_("Phone", p.phone || "—") + row_("Care for", p.careFor || "—") + row_("Referral source", p.source || "—") +
-    row_("First contact", niceDate_(p.start)) + row_("Sign as", p.sender || "—") + "</table>" +
+    row_("First contact", niceDate_(p.start)) + row_("Sender's first name", p.sender || "—") + "</table>" +
     '<div style="background:#f6f3ee;border:1px solid #e3ddd3;border-radius:8px;padding:12px 14px;white-space:pre-wrap">' + escapeHtml_(text) + "</div>" +
     (test ? '<p style="font-size:13px;color:#5b6573">This is a test with a made-up prospect. Real emails have a <b>Mark as sent</b> button here.</p>' : markUrl
       ? '<p style="margin:20px 0"><a href="' + escapeHtml_(markUrl) + '" style="' + btn + 'background:#b5303a;color:#ffffff">✓ Mark as sent</a> &nbsp; ' +
@@ -480,7 +480,7 @@ function staffList_() {
   return out;
 }
 
-/** The first name texts are signed with: from the Staff tab's Name column, else from the email. */
+/** The sender's first name: from the Staff tab's Name column, else from the email. */
 function staffName_(email) {
   email = String(email || "").toLowerCase();
   let p = null;
@@ -513,7 +513,7 @@ function messages_(ss) {
     sheet.getRange(2, 3, STEPS.length, 1).setWrap(true);
     sheet.setColumnWidth(3, 700);
     sheet.getRange(STEPS.length + 3, 1).setValue("Change the wording in the Message column. Placeholders: {first} prospect's first name, " +
-      "{careFor} who the care is for, {source} referral source, {sender} the name texts are signed with. The days can't be changed here.");
+      "{careFor} who the care is for, {source} referral source, {sender} the sender's first name. The days can't be changed here.");
   }
   const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues() : [];
   return STEPS.map(function (s) {
@@ -545,7 +545,7 @@ function audit_(ss, user, action, prospect, id, details) {
 
 const LABELS = {
   first: "First name", last: "Last name", phone: "Phone", source: "Referral source", careFor: "Care for",
-  sender: "Texts signed as", start: "First contact", notes: "Notes"
+  sender: "Sender's first name", start: "First contact", notes: "Notes"
 };
 function changes_(a, b) {
   const out = [];
@@ -558,6 +558,7 @@ function changes_(a, b) {
 
 // ---------- Reading the Prospects tab ----------
 function readProspects_(ss) {
+  renameColumn_(ss, PROSPECTS.name, "Texts signed as", "Sender's first name");
   const sheet = tab_(ss, PROSPECTS);
   const tz = ss.getSpreadsheetTimeZone();
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
@@ -621,6 +622,15 @@ function tab_(ss, spec) {
   const missing = spec.headers.filter(function (h) { return have.indexOf(h) < 0; });
   if (missing.length) sheet.getRange(1, have.length + 1, 1, missing.length).setValues([missing]).setFontWeight("bold");
   return sheet;
+}
+
+// A column renamed in a newer version keeps its data: the old header is renamed in place.
+function renameColumn_(ss, tabName, from, to) {
+  const sheet = ss.getSheetByName(tabName);
+  if (!sheet || !sheet.getLastColumn()) return;
+  const have = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+  const i = have.indexOf(from);
+  if (i >= 0 && have.indexOf(to) < 0) sheet.getRange(1, i + 1).setValue(to);
 }
 
 function rowCells_(headers, row, tz) {

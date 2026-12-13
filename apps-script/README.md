@@ -340,7 +340,7 @@ To remove someone's access, delete their row in the Staff tab; it takes effect i
 
 - **Wording of the texts:** edit the **Message** column in the **Messages** tab. Placeholders:
   `{first}` prospect's first name, `{careFor}` who the care is for, `{source}` referral source,
-  `{sender}` the name texts are signed with. Changes apply to texts not yet sent.
+  `{sender}` the sender's first name. Changes apply to texts not yet sent.
 - **Referral sources:** add or remove rows in the **Referral sources** tab. The form also has
   "Other…" for a one-off.
 - **Who gets the emails:** `NOTIFY_EMAILS` at the top of `Code.gs`. **What time:** `EMAIL_HOUR`

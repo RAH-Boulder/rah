@@ -5,7 +5,8 @@
   "use strict";
 
   const CONFIG = Object.assign({ expiringDays: 10, trainingDays: 30, trainingMonths: 11, sheetUrl: "", message: "" }, window.CAREGIVERS_CONFIG || {});
-  const VERSION = 10; // also bump the ?v= numbers in index.html
+  const VERSION = 11; // also bump the ?v= numbers in index.html
+  const NEEDS_SCRIPT = 3; // SCRIPT_VERSION in apps-script/CaregiversSheet.gs this page needs
   const STORE_KEY = "rah-caregivers-v1";
   const FIELDS = ["first", "last", "email", "hireDate", "licenseExp", "insuranceExp", "trainingDue", "lastTraining", "notes"];
 
@@ -513,6 +514,7 @@
         setSyncPill("bad"); return;
       }
       $("#weak-note").hidden = !j.weak;
+      $("#old-script-note").hidden = (j.script || 0) >= NEEDS_SCRIPT;
       applyServer(j);
       state.settings.lastSync = stamp(); syncError = "";
       save();

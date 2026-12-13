@@ -101,6 +101,7 @@
         <button type="button" class="btn small" id="sync-now-btn">Sync now</button>
         <button type="button" class="link danger" id="sync-off-btn">Disconnect this device</button>
       </div>
+      <p class="small warn-note" id="old-script-note" hidden>Your Google Sheet's script is an old version, so emails and other new details don't come through. In the Google Sheet: Extensions → Apps Script, paste the latest CaregiversSheet code and save, then Deploy → Manage deployments → pencil → Version: New version → Deploy. Then click Sync now.</p>
       <p class="small warn-note" id="weak-note" hidden>Your passcode is short, so it could eventually be guessed. Change it to at least 12 characters (for example four unrelated words) under Apps Script → Project Settings → Script properties, then connect again.</p>
     </section>
 
@@ -180,6 +181,6 @@
 
   <script src="errors.js?v=1"></script>
   <script src="config.js?v=5"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

@@ -18,6 +18,9 @@
  * Google account 30 days before their training is due, then once a week, then the day before
  * it's due. No emails after the due date. Marking training completed moves the due date on,
  * which stops these and starts the next round 30 days before the new date.
+ *
+ * Training site: once connected (Caregivers menu), completions from the training site are
+ * marked here automatically every hour. See "Training site completions" below.
  */
 
 const CAREGIVERS = {
@@ -131,11 +134,16 @@ function onOpen() {
     .addSeparator()
     .addItem("Turn on daily training emails", "turnOnDailyEmails")
     .addItem("Turn off daily training emails", "turnOffDailyEmails")
+    .addSeparator()
+    .addItem("Connect the training site (auto-complete training)", "connectTrainingSite")
+    .addItem("Check the training site now", "checkTrainingSiteNow")
+    .addItem("Disconnect the training site", "disconnectTrainingSite")
     .addToUi();
 }
 
 /** Runs every morning once turned on. Emails each caregiver once per training due date. */
 function sendTrainingEmails() {
+  try { checkTrainingCompletions(); } catch (err) { console.error(err); } // never email someone who just finished
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -229,6 +237,136 @@ function turnOffDailyEmails(quiet) {
     if (t.getHandlerFunction() === "sendTrainingEmails") ScriptApp.deleteTrigger(t);
   });
   if (quiet !== true) SpreadsheetApp.getUi().alert("Daily training emails are off.");
+}
+
+// ---------- Training site completions ----------
+// The training site (docs/carer-training) adds a row to its own "Completions" sheet each time a
+// caregiver signs. Once connected, this checks that sheet every hour and marks the matching
+// caregiver's training completed (Last training = the day they finished; Training due moves 11
+// months on from the old due date, to a weekday), exactly like clicking Mark completed. Each
+// completion is listed in the "Training site" tab with what happened.
+const LOG_TAB = "Training site";
+const LOG_HEADERS = ["Checked", "First name", "Last name", "Completed on", "Result", "Record ID"];
+
+function connectTrainingSite() {
+  const ui = SpreadsheetApp.getUi();
+  const res = ui.prompt("Connect the training site",
+    "Open the Google Sheet that has the training site's Completions tab, copy its address from the browser's address bar, and paste it here.",
+    ui.ButtonSet.OK_CANCEL);
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  const m = res.getResponseText().match(/\/d\/([\w-]{20,})/) || res.getResponseText().trim().match(/^([\w-]{20,})$/);
+  if (!m) { ui.alert("That doesn't look like a Google Sheet address. It should start with https://docs.google.com/spreadsheets/d/"); return; }
+  let tabOk = false;
+  try { tabOk = !!SpreadsheetApp.openById(m[1]).getSheetByName("Completions"); }
+  catch (err) { ui.alert("Couldn't open that sheet. Make sure it's the right address and that you can open it with this Google account."); return; }
+  if (!tabOk) { ui.alert('That sheet has no "Completions" tab. Check that it\'s the sheet the training site saves to.'); return; }
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty("COMPLETIONS_ID", m[1]);
+  if (!props.getProperty("COMPLETIONS_SINCE")) props.setProperty("COMPLETIONS_SINCE", new Date().toISOString());
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "checkTrainingCompletions") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("checkTrainingCompletions").timeBased().everyHours(1).create();
+  ui.alert("Connected. From now on, when a caregiver finishes the training site, they're marked completed here within an hour, and their reminder emails stop.\n\nTraining finished before today isn't changed. Mark those on the website as usual.");
+}
+
+function disconnectTrainingSite() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "checkTrainingCompletions") ScriptApp.deleteTrigger(t);
+  });
+  PropertiesService.getScriptProperties().deleteProperty("COMPLETIONS_ID");
+  SpreadsheetApp.getUi().alert("The training site is disconnected. Mark training completed on the website by hand.");
+}
+
+function checkTrainingSiteNow() {
+  const ui = SpreadsheetApp.getUi();
+  if (!PropertiesService.getScriptProperties().getProperty("COMPLETIONS_ID")) { ui.alert("Connect the training site first."); return; }
+  const done = checkTrainingCompletions();
+  ui.alert(done.length ? "New completions:\n\n" + done.join("\n") : "No new completions since the last check.");
+}
+
+/** Runs every hour once connected. Returns one line per new completion. */
+function checkTrainingCompletions() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty("COMPLETIONS_ID");
+  if (!id) return [];
+  const since = new Date(props.getProperty("COMPLETIONS_SINCE") || 0);
+  const src = SpreadsheetApp.openById(id).getSheetByName("Completions");
+  if (!src || src.getLastRow() < 2) return [];
+  const comp = src.getDataRange().getValues();
+  const ch = comp[0].map(String);
+  const at = function (h) { return ch.indexOf(h); };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone();
+    let log = ss.getSheetByName(LOG_TAB);
+    if (!log) {
+      log = ss.insertSheet(LOG_TAB);
+      log.getRange(1, 1, 1, LOG_HEADERS.length).setValues([LOG_HEADERS]).setFontWeight("bold");
+      log.setFrozenRows(1);
+    }
+    const seen = {};
+    if (log.getLastRow() > 1) log.getRange(2, 6, log.getLastRow() - 1, 1).getValues().forEach(function (r) { seen[String(r[0])] = true; });
+
+    const sheet = tab(ss, CAREGIVERS);
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    const col = function (h) { return headers.indexOf(h) + 1; };
+    const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues() : [];
+    const people = rows.map(function (row) { return CAREGIVERS.fromCells(rowCells(headers, row, tz)); });
+
+    const out = [], logRows = [];
+    comp.slice(1).forEach(function (r, i) {
+      const received = r[at("Received")];
+      if (!(received instanceof Date) || received < since) return;
+      const first = String(r[at("First name")] || "").trim(), last = String(r[at("Last name")] || "").trim();
+      const recId = String(r[at("Record ID")] || "") || "row-" + (i + 2) + "-" + received.getTime();
+      if (!first || seen[recId]) return;
+      seen[recId] = true;
+      const done = Utilities.formatDate(received, tz, "yyyy-MM-dd");
+      const matches = [];
+      people.forEach(function (c, j) { if (!c.removed && nameKey(c.first, c.last) === nameKey(first, last)) matches.push(j); });
+      let result;
+      if (!matches.length) result = "Not marked: no caregiver with this name on the Caregivers tab. Mark it on the website.";
+      else if (matches.length > 1) result = "Not marked: more than one caregiver has this name. Mark it on the website.";
+      else {
+        const j = matches[0], c = people[j];
+        const isDate = function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x || ""); };
+        if (isDate(c.lastTraining) && dayDiff(c.lastTraining, done) < 180) {
+          result = "Already marked completed on " + c.lastTraining + ". Nothing changed.";
+        } else {
+          const next = nextTrainingDate(isDate(c.trainingDue) ? c.trainingDue : done);
+          sheet.getRange(j + 2, col("Last training")).setNumberFormat("@").setValue(done);
+          sheet.getRange(j + 2, col("Training due")).setNumberFormat("@").setValue(next);
+          sheet.getRange(j + 2, col("Updated")).setNumberFormat("@").setValue(new Date().toISOString());
+          c.lastTraining = done; c.trainingDue = next;
+          result = "Marked completed. Next training due " + next + ".";
+        }
+      }
+      logRows.push([new Date(), first, last, done, result, recId]);
+      out.push(first + " " + last + ": " + result);
+    });
+    if (logRows.length) {
+      log.getRange(log.getLastRow() + 1, 1, logRows.length, LOG_HEADERS.length).setValues(logRows);
+      log.getRange(log.getLastRow() - logRows.length + 1, 6, logRows.length, 1).setNumberFormat("@");
+    }
+    return out;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Same rule as the website: 11 months on, Saturday -> Friday, Sunday -> Monday.
+function nextTrainingDate(s) {
+  const p = s.split("-").map(Number);
+  const total = p[0] * 12 + (p[1] - 1) + 11, y = Math.floor(total / 12), m = total % 12;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const d = new Date(Date.UTC(y, m, Math.min(p[2], lastDay)));
+  const w = d.getUTCDay();
+  if (w === 6) d.setUTCDate(d.getUTCDate() - 1);
+  if (w === 0) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }
 
 function whoWouldBeEmailed() {

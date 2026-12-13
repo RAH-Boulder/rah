@@ -5,6 +5,7 @@
   "use strict";
 
   const CONFIG = Object.assign({ expiringDays: 10, trainingDays: 30, trainingMonths: 11, sheetUrl: "", message: "" }, window.CAREGIVERS_CONFIG || {});
+  const VERSION = 10; // also bump the ?v= numbers in index.html
   const STORE_KEY = "rah-caregivers-v1";
   const FIELDS = ["first", "last", "email", "hireDate", "licenseExp", "insuranceExp", "trainingDue", "lastTraining", "notes"];
 
@@ -595,6 +596,7 @@
   setInterval(() => { if (today() !== renderedDay && !document.querySelector("dialog[open]")) renderAll(); }, 60000);
   window.addEventListener("online", () => syncOn() && syncNow());
 
+  $("#version").textContent = "Version " + VERSION;
   renderAll();
   renderSyncCard(); setSyncPill("ok");
   if (syncOn()) syncNow();

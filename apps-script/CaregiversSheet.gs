@@ -435,7 +435,7 @@ function doPost(e) {
   let data;
   try { data = JSON.parse(e.postData.contents); } catch (err) { return reply({ ok: false, error: "bad request" }); }
 
-  const passcode = PropertiesService.getScriptProperties().getProperty("PASSCODE");
+  const passcode = String(PropertiesService.getScriptProperties().getProperty("PASSCODE") || "").trim();
   if (!passcode) return reply({ ok: false, error: "not set up" });
   if (!sameText(String(data.key || ""), passcode)) {
     // Slow down guessing without ever locking out the right passcode: each wrong try waits

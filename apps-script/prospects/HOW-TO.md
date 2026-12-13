@@ -58,8 +58,8 @@ Do this on a computer, signed in to **shana@seniorcareboulder.com**.
 
 ### Step 7: Send yourself a test email
 1. Go back to the Google Sheet and reload the page.
-2. A **Prospects** menu appears at the top (next to Help). Click **Prospects → Send me a test
-   email**. Allow access if asked.
+2. A **Prospects** menu appears at the top (next to Help). Click **Prospects → Send a test email
+   to both addresses**. Allow access if asked.
 3. Check your inbox for the sample email.
 
 ### Step 8: Give access to staff
@@ -117,6 +117,12 @@ In the Google Sheet, open the **Referral sources** tab and type it in a new row.
 - **"You don't have access"**: the page shows which email Google sees. Add exactly that email
   to the Staff tab.
 - **The email button asks you to sign in**: sign in with your **@seniorcareboulder.com** account.
-- **No emails are coming**: open the link and check for the yellow "Daily emails are off" bar.
+- **No emails are coming**:
+  1. Open the link and check the top of the page for a yellow bar ("Daily emails are off" or
+     "A reminder email couldn't be sent"). It says what's wrong.
+  2. Scroll to **Reminder emails** at the bottom and click **Send a test email**. Check both
+     inboxes, and the **Spam** folder.
+  3. "Sent from" must be **shana@seniorcareboulder.com**. If it's a different account, the script
+     was set up from the wrong Google account.
 - **After changing the code**: in Apps Script click **Deploy → Manage deployments**, click the
   pencil ✏, set **Version** to **New version**, and click **Deploy**. The link stays the same.

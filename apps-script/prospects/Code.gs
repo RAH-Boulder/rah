@@ -136,7 +136,7 @@ function getData(opened) {
     user: user, myName: staffName_(user), owner: ownerEmails_().indexOf(user) >= 0,
     today: todayIn_(ss.getSpreadsheetTimeZone()),
     steps: messages_(ss), sources: sources_(ss), stopReasons: STOP_REASONS,
-    notify: NOTIFY_EMAILS, emailsOn: emailsOn_(), prospects: prospects
+    notify: NOTIFY_EMAILS, emailsOn: emailsOn_(), email: emailStatus_(), prospects: prospects
   };
 }
 
@@ -181,8 +181,9 @@ function saveProspect(inc, day1Sent) {
   }
   // A new prospect: email the Day 1 text now rather than waiting for tomorrow morning.
   if (added) {
-    try { sendDueEmails_(added.id); } catch (err) { console.error(err); }
-    return { prospect: readProspects_(SpreadsheetApp.getActiveSpreadsheet()).byId[added.id].rec };
+    let emailError = "";
+    try { emailError = sendDueEmails_(added.id).errors.join(" "); } catch (err) { emailError = err.message; }
+    return { prospect: readProspects_(SpreadsheetApp.getActiveSpreadsheet()).byId[added.id].rec, emailError: emailError };
   }
   return { prospect: readProspects_(SpreadsheetApp.getActiveSpreadsheet()).byId[String(inc.id)].rec };
 }
@@ -304,13 +305,25 @@ function sendDueEmails_(onlyId) {
     const today = todayIn_(data.tz);
     const steps = messages_(ss);
     const to = allowedRecipients_();
-    if (!to.length) throw new Error("None of NOTIFY_EMAILS is in your organization's domain, so no emails were sent.");
+    if (!to.length) {
+      const msg = "No reminder emails can be sent: the script runs as " + Session.getEffectiveUser().getEmail() +
+        ", and emails only go to addresses in that account's domain. Set up the script from the seniorcareboulder.com account.";
+      emailFailed_(ss, msg);
+      throw new Error(msg);
+    }
     let sent = 0;
+    const errors = [];
     data.list.forEach(function (p) {
       if (onlyId && p.id !== onlyId) return;
       const i = currentStep_(p, today);
       if (i < 0 || p.steps[i].emailed) return;
-      sendStepEmail_(to, p, i, steps[i], today);
+      try { sendStepEmail_(to, p, i, steps[i], today); } catch (err) {
+        const msg = "The " + steps[i].label + " email for " + displayName_(p) + " couldn't be sent: " + err.message;
+        errors.push(msg);
+        emailFailed_(ss, msg);
+        return; // not marked as emailed, so it's tried again next time
+      }
+      emailSent_();
       const found = data.byId[p.id];
       const rec = JSON.parse(JSON.stringify(found.rec));
       rec.steps[i].emailed = new Date().toISOString();
@@ -318,7 +331,7 @@ function sendDueEmails_(onlyId) {
       audit_(ss, "(automatic)", "Emailed text reminder", displayName_(p), p.id, steps[i].label + " text, to " + to.join(", "));
       sent++;
     });
-    return sent;
+    return { sent: sent, errors: errors };
   } finally {
     lock.releaseLock();
   }
@@ -368,6 +381,42 @@ function row_(k, v) {
   return '<tr><td style="padding:2px 12px 2px 0;color:#5b6573">' + escapeHtml_(k) + '</td><td style="padding:2px 0"><b>' + escapeHtml_(v) + "</b></td></tr>";
 }
 
+// The last email sent and the last problem, shown at the bottom of the page.
+function emailSent_() {
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty("LAST_EMAIL_SENT", new Date().toISOString());
+  props.deleteProperty("LAST_EMAIL_ERROR");
+}
+function emailFailed_(ss, msg) {
+  PropertiesService.getScriptProperties().setProperty("LAST_EMAIL_ERROR", JSON.stringify({ at: new Date().toISOString(), msg: msg }));
+  try { audit_(ss, "(automatic)", "Email failed", "", "", msg); } catch (e) { /* the log itself failed */ }
+}
+function emailStatus_() {
+  const props = PropertiesService.getScriptProperties();
+  let err = null;
+  try { err = JSON.parse(props.getProperty("LAST_EMAIL_ERROR") || "null"); } catch (e) { err = null; }
+  return { to: allowedRecipients_(), runsAs: Session.getEffectiveUser().getEmail(), lastSent: props.getProperty("LAST_EMAIL_SENT") || "",
+    lastError: err, appUrl: !!appUrl_() };
+}
+
+/** Sends a sample email (made-up prospect, no Mark as sent button) to everyone who gets the reminders. */
+function sendTestEmail() {
+  const user = requireStaff_();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const to = allowedRecipients_();
+  if (!to.length) throw new Error("No emails can be sent: the script runs as " + Session.getEffectiveUser().getEmail() +
+    ", which isn't a seniorcareboulder.com account.");
+  const sample = { id: "test", first: "Chris", last: "Sample", source: "our website", careFor: "mom",
+    sender: staffName_(user), start: todayIn_(ss.getSpreadsheetTimeZone()), steps: [] };
+  try { sendStepEmail_(to, sample, 0, messages_(ss)[0], sample.start, true); } catch (err) {
+    emailFailed_(ss, "Test email couldn't be sent: " + err.message);
+    throw new Error("The test email couldn't be sent: " + err.message);
+  }
+  emailSent_();
+  audit_(ss, user, "Sent a test email", "", "", "To " + to.join(", "));
+  return { to: to, status: emailStatus_() };
+}
+
 /** Only addresses in the script owner's own domain, so prospect details never leave the organization. */
 function allowedRecipients_() {
   const me = String(Session.getEffectiveUser().getEmail() || "").toLowerCase();
@@ -412,7 +461,7 @@ function onOpen() {
     .addItem("Turn on daily emails", "menuTurnOn")
     .addItem("Turn off daily emails", "menuTurnOff")
     .addItem("Send due emails now", "menuSendNow")
-    .addItem("Send me a test email", "menuTest")
+    .addItem("Send a test email to both addresses", "menuTest")
     .addToUi();
 }
 function menuTurnOn() {
@@ -425,16 +474,13 @@ function menuTurnOff() {
   SpreadsheetApp.getUi().alert("Daily emails are off. Turn them on again from this menu.");
 }
 function menuSendNow() {
-  const n = sendDueEmails_("");
-  SpreadsheetApp.getUi().alert(n ? "Sent " + n + " email" + (n === 1 ? "" : "s") + "." : "Nothing is due that hasn't been emailed already.");
+  const r = sendDueEmails_(""), n = r.sent;
+  SpreadsheetApp.getUi().alert((n ? "Sent " + n + " email" + (n === 1 ? "" : "s") + "." : "Nothing is due that hasn't been emailed already.") +
+    (r.errors.length ? "\n\nProblems:\n" + r.errors.join("\n") : ""));
 }
 function menuTest() {
-  const me = Session.getEffectiveUser().getEmail();
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sample = { id: "test", first: "Chris", last: "Sample", source: "our website", careFor: "Marilyn",
-    sender: staffName_(me), start: todayIn_(ss.getSpreadsheetTimeZone()), steps: [] };
-  sendStepEmail_([me], sample, 0, messages_(ss)[0], sample.start, true); // no Mark as sent button in a test
-  SpreadsheetApp.getUi().alert("A test email (with a made-up prospect) was sent to " + me + "." +
+  const r = sendTestEmail();
+  SpreadsheetApp.getUi().alert("A test email (with a made-up prospect) was sent to " + r.to.join(" and ") + ". Check both inboxes (and Spam)." +
     (appUrl_() ? "" : "\n\nOpen the web app link once so the real emails can include the Mark as sent button."));
 }
 

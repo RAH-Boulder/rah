@@ -160,6 +160,8 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
         <button type="button" class="btn small" id="emails-on-btn">Turn on daily emails</button>
       </div>
 
+      <div class="banner warn" id="email-problem" hidden></div>
+
       <div class="tiles">
         <a class="tile hot" href="#now-card"><span class="tile-num" id="now-count">0</span><span class="tile-label">Texts to send now</span></a>
         <a class="tile" href="#soon-card"><span class="tile-num" id="soon-count">0</span><span class="tile-label">Due in the next 7 days</span></a>
@@ -195,6 +197,13 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
           </table>
         </div>
         <p class="empty" id="all-empty" hidden>No prospects to show.</p>
+      </section>
+
+      <section class="card" id="email-card">
+        <h2>Reminder emails</h2>
+        <dl class="info" id="email-info"></dl>
+        <div class="btn-row"><button type="button" class="btn small ghost" id="test-email-btn">Send a test email</button></div>
+        <p class="small muted">The test goes to everyone who gets the reminders, with a made-up prospect. If it doesn't arrive within a few minutes, check Spam.</p>
       </section>
     </div>
   </main>
@@ -324,6 +333,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     $("today").textContent = nice(D.today);
     $("notify-to").textContent = D.notify.join(" and ");
     $("emails-off").hidden = D.emailsOn || !D.owner;
+    renderEmail();
     const list = D.prospects;
 
     // Texts to send now
@@ -384,6 +394,32 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
       if (fresh) renderDetail(fresh); else $("detail-dlg").close();
     }
   }
+
+  function renderEmail() {
+    const e = D.email || {};
+    const rows = [
+      ["Sent to", (e.to && e.to.length) ? e.to.join(", ") : "Nobody (see the message above)"],
+      ["Sent from", e.runsAs || "—"],
+      ["Daily emails", D.emailsOn ? "On, every morning around 8 am" : "Off"],
+      ["Last email sent", e.lastSent ? stamp(e.lastSent) : "None yet"]
+    ];
+    $("email-info").innerHTML = rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("");
+    const box = $("email-problem");
+    box.hidden = !e.lastError;
+    if (e.lastError) box.textContent = "⚠ A reminder email couldn't be sent (" + stamp(e.lastError.at) + "): " + e.lastError.msg;
+  }
+  $("test-email-btn").addEventListener("click", async () => {
+    const btn = $("test-email-btn");
+    btn.disabled = true;
+    try {
+      const r = await call("sendTestEmail");
+      D.email = r.status; render();
+      toast("Test email sent to " + r.to.join(" and ") + ". Check both inboxes (and Spam).");
+    } catch (err) {
+      try { D = Object.assign(D, { email: (await call("getData", false)).email }); render(); } catch (e2) { /* ignore */ }
+      showError(err);
+    } finally { btn.disabled = false; }
+  });
 
   function byId(id) { return D.prospects.filter((p) => p.id === id)[0]; }
   function replace(p) {
@@ -584,7 +620,13 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
       const p = res.prospect;
       if (!isNew) toast("Saved.");
       else if (p.steps[0].emailed) toast(name(p) + " added. The Day 1 text was emailed to " + D.notify.join(" and ") + ".");
-      else toast(name(p) + " added.");
+      else if (res.emailError) {
+        toast(name(p) + " added, but the Day 1 email wasn't sent.");
+        D.email = Object.assign({}, D.email, { lastError: { at: new Date().toISOString(), msg: res.emailError } }); render();
+        $("email-problem").scrollIntoView({ block: "center" });
+      }
+      else if (p.steps[0].sent) toast(name(p) + " added.");
+      else toast(name(p) + " added. The Day 1 text will be emailed on " + nice(p.start) + ".");
     } catch (err) { showError(err); }
     finally { $("save-btn").disabled = false; }
   });

@@ -328,7 +328,7 @@ ready to copy, with a **Mark as sent** button. Files: `apps-script/prospects/Cod
 6. Open the URL yourself once. This creates the **Prospects**, **Staff**, **Messages**, **Referral
    sources** and **Audit log** tabs, and lets the emails link back to the page.
 7. Click **Turn on daily emails** at the top of the page (or, in the sheet, **Prospects → Turn on
-   daily emails**). **Prospects → Send me a test email** sends you a sample.
+   daily emails**). **Prospects → Send a test email to both addresses** sends a sample.
 8. In the **Staff** tab, add the work email of everyone else who should use the page (Email
    column), with their first name in the **Name** column. That's the name their texts are signed
    with (it can be changed per prospect).

@@ -23,6 +23,9 @@
  * marked here automatically every hour. See "Training site completions" below.
  */
 
+// Bump when the page needs something new from this script; the page warns if it's older.
+const SCRIPT_VERSION = 3;
+
 const CAREGIVERS = {
   name: "Caregivers",
   id: "Caregiver ID",
@@ -452,7 +455,7 @@ function doPost(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const caregivers = merge(ss, CAREGIVERS, Array.isArray(data.caregivers) ? data.caregivers : []);
-    return reply({ ok: true, now: new Date().toISOString(), weak: passcode.length < 12, caregivers: caregivers });
+    return reply({ ok: true, now: new Date().toISOString(), weak: passcode.length < 12, script: SCRIPT_VERSION, caregivers: caregivers });
   } catch (err) {
     return reply({ ok: false, error: String(err && err.message || err).slice(0, 200) });
   } finally {

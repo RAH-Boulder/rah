@@ -9,7 +9,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Caregiver Compliance</title>
   <meta name="theme-color" content="#b5303a">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <header class="top">
@@ -101,9 +101,11 @@
         <button type="button" class="btn small" id="sync-now-btn">Sync now</button>
         <button type="button" class="link danger" id="sync-off-btn">Disconnect this device</button>
       </div>
+      <p class="small warn-note" id="old-script-note" hidden>Your Google Sheet's script is an old version, so emails and other new details don't come through. In the Google Sheet: Extensions → Apps Script, paste the latest CaregiversSheet code and save, then Deploy → Manage deployments → pencil → Version: New version → Deploy. Then click Sync now.</p>
       <p class="small warn-note" id="weak-note" hidden>Your passcode is short, so it could eventually be guessed. Change it to at least 12 characters (for example four unrelated words) under Apps Script → Project Settings → Script properties, then connect again.</p>
     </section>
 
+    <p class="small muted version" id="version"></p>
   </main>
 
   <!-- Add / edit a caregiver -->
@@ -177,7 +179,8 @@
 
   <div id="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span><button type="button" id="toast-undo" hidden>Undo</button></div>
 
-  <script src="config.js?v=4"></script>
-  <script src="app.js?v=9"></script>
+  <script src="errors.js?v=1"></script>
+  <script src="config.js?v=5"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

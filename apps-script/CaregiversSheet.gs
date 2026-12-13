@@ -155,10 +155,21 @@ function sendTrainingEmail(to, firstName, due) {
 }
 
 function sendTestTrainingEmail() {
+  // Uses the caregiver whose training is due soonest, so the test looks exactly like theirs,
+  // but it goes only to you.
   const me = Session.getEffectiveUser().getEmail();
-  const due = Utilities.formatDate(new Date(Date.now() + 30 * 864e5), "GMT", "yyyy-MM-dd");
-  sendTrainingEmail(me, "Caregiver", due);
-  SpreadsheetApp.getUi().alert("A test training email was sent to " + me + ".");
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone();
+  const sheet = tab(ss, CAREGIVERS);
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+  const today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+  const list = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues()
+    .map(function (row) { return CAREGIVERS.fromCells(rowCells(headers, row, tz)); })
+    .filter(function (c) { return !c.removed && !c.inactive && c.first && /^\d{4}-\d{2}-\d{2}$/.test(c.trainingDue) && c.trainingDue >= today; })
+    .sort(function (a, b) { return a.trainingDue < b.trainingDue ? -1 : 1; });
+  const c = list[0] || { first: "Abigail", trainingDue: Utilities.formatDate(new Date(Date.now() + 30 * 864e5), tz, "yyyy-MM-dd") };
+  sendTrainingEmail(me, c.first, c.trainingDue);
+  SpreadsheetApp.getUi().alert("A test email was sent to " + me + ", written as if to " + c.first +
+    (c.last ? " " + c.last : "") + ". Caregivers each get it with their own first name and due date.");
 }
 
 function turnOnDailyEmails() {

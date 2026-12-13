@@ -6,7 +6,7 @@
 
   const CONFIG = Object.assign({ expiringDays: 10, trainingDays: 30, trainingMonths: 11, sheetUrl: "", message: "" }, window.CAREGIVERS_CONFIG || {});
   const STORE_KEY = "rah-caregivers-v1";
-  const FIELDS = ["first", "last", "hireDate", "licenseExp", "insuranceExp", "trainingDue", "lastTraining", "notes"];
+  const FIELDS = ["first", "last", "email", "hireDate", "licenseExp", "insuranceExp", "trainingDue", "lastTraining", "notes"];
 
   // ---------- Storage ----------
   function loadState() {
@@ -157,6 +157,13 @@
     });
   }
 
+  // Training emails are sent by the Google Sheet's script each morning; this shows what it did.
+  function emailNote(c) {
+    if (!c.email) return `<button type="button" class="email-note missing" data-edit="${esc(c.id)}" data-focus="email">✉ No email on file — add one</button>`;
+    if (c.reminderFor && c.reminderFor === c.trainingDue) return `<span class="email-note sent">✉ Training email sent ${fmt(c.reminderOn)}</span>`;
+    return `<span class="email-note">✉ Training email goes out the next morning</span>`;
+  }
+
   function renderTraining() {
     const rows = trainingRows();
     $("#training-count").textContent = rows.length;
@@ -170,6 +177,7 @@
           <button type="button" class="row-name" data-edit="${esc(r.c.id)}">${esc(fullName(r.c))}</button>
           <span class="row-what">Due ${fmtLong(r.c.trainingDue)}${isDate(r.c.hireDate) ? ` · hired ${fmt(r.c.hireDate)}` : ""}${isDate(r.c.lastTraining) ? ` · last done ${fmt(r.c.lastTraining)}` : ""}</span>
           <span class="row-status ${st.cls}">${st.text}</span>
+          ${emailNote(r.c)}
         </div>
         <div class="row-btns">
           <button type="button" class="btn small" data-done="${esc(r.c.id)}">Mark completed</button>
@@ -314,6 +322,7 @@
     const v = {};
     FIELDS.forEach(f => { v[f] = edForm.elements[f].value.trim(); });
     if (!v.first || !v.last) return;
+    if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) { toast("That email address doesn't look right."); edForm.elements.email.focus(); return; }
     if (!editingId) { v.trainingDue = nextTraining(v.hireDate); v.lastTraining = ""; }
     else if (!v.trainingDue && isDate(v.hireDate) && !v.lastTraining) v.trainingDue = nextTraining(v.hireDate);
     v.inactive = edForm.elements.inactive.checked;
@@ -444,7 +453,8 @@
       if (tomb) delete state.removed[sc.id];
       if (!lc || su >= (lc.updated || "")) {
         if (!sc.first && !sc.last) return;
-        const rec = { id: sc.id, inactive: !!sc.inactive, updated: su };
+        const rec = { id: sc.id, inactive: !!sc.inactive, updated: su,
+          reminderFor: parseDate(sc.reminderFor) || "", reminderOn: parseDate(sc.reminderOn) || "" };
         FIELDS.forEach(f => { rec[f] = String(sc[f] || ""); });
         DATE_FIELDS.forEach(f => { const d = parseDate(rec[f]); rec[f] = d || ""; });
         if (lc) Object.assign(lc, rec); else local.set(sc.id, rec);

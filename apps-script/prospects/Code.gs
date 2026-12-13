@@ -165,6 +165,7 @@ function saveProspect(inc, day1Sent) {
     };
     TEXT_FIELDS.forEach(function (f) { rec[f] = String(inc[f] == null ? "" : inc[f]).trim(); });
     if (!rec.first) throw new Error("Enter the prospect's first name.");
+    if (!rec.last) throw new Error("Enter the prospect's last name.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(rec.start)) throw new Error("Enter the date of the first contact.");
     if (!rec.sender) rec.sender = staffName_(user);
     rec.updated = now;

@@ -199,7 +199,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
       <div class="dialog-head"><h2 id="edit-title">Add prospect</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
       <div class="field-grid">
         <label>Prospect first name <input type="text" name="first" required autocomplete="off"></label>
-        <label>Last name <input type="text" name="last" autocomplete="off"></label>
+        <label>Prospect last name <input type="text" name="last" required autocomplete="off"></label>
         <label>Mobile phone <input type="tel" name="phone" autocomplete="off" placeholder="(303) 555-0100"></label>
         <label>Who's the care for? <input type="text" name="careFor" autocomplete="off" placeholder="e.g. Marilyn, or her mom"></label>
         <label>Referral source
@@ -518,6 +518,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
       sender: form.sender.value.trim(), notes: form.notes.value.trim()
     };
     if (!inc.first) { form.first.focus(); return; }
+    if (!inc.last) { form.last.focus(); return; }
     if (!inc.start) { form.start.focus(); return; }
     const isNew = !inc.id;
     $("save-btn").disabled = true;

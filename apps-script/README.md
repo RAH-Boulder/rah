@@ -279,11 +279,11 @@ texts: **Day 1, Day 2, Day 3, Day 14 and Day 45** (Day 1 is the first contact; D
 Day 3 = +2, Day 14 = +14, Day 45 = +45, the same as the spreadsheet). When a text is due, the
 script emails **shana@seniorcareboulder.com** and **caremanager@seniorcareboulder.com** the text,
 ready to copy, with a **Mark as sent** button. Files: `apps-script/prospects/Code.gs` and
-`apps-script/prospects/Index.html`.
+`apps-script/prospects/Index.html`. A plain step-by-step guide is in `apps-script/prospects/HOW-TO.md`.
 
 ## How it works
 
-- **Adding a prospect** (first name, phone, who the care is for, referral source, first contact
+- **Adding a prospect** (first and last name, phone, who the care is for, referral source, first contact
   date): the Day 1 text is emailed straight away, unless you tick "I've already sent the Day 1 text".
 - **Every morning around 8 am** the script emails each text that has become due. Each text is
   emailed **once**.

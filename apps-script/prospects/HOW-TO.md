@@ -125,5 +125,17 @@ In the Google Sheet, open the **Referral sources** tab and type it in a new row.
      inboxes, and the **Spam** folder.
   3. "Sent from" must be **shana@seniorcareboulder.com**. If it's a different account, the script
      was set up from the wrong Google account.
+- **"You do not have permission to call MailApp.sendEmail"**: Google wasn't given permission to
+  send email (the "Send email as you" box wasn't ticked when you clicked Allow). To fix it:
+  1. In Apps Script, paste this at the bottom of **Code.gs** and click **Save**:
+     ```
+     function emailCheck() {
+       MailApp.sendEmail("shana@seniorcareboulder.com", "Prospect Follow-ups email test", "Email works.");
+     }
+     ```
+  2. Choose **emailCheck** in the dropdown next to **Debug** and click **▷ Run** (not Debug).
+  3. When the permission box appears, click **Review permissions**, tick **Select all**, and
+     click **Continue**.
+  4. Then **Deploy → Manage deployments → ✏ → New version → Deploy**.
 - **After changing the code**: in Apps Script click **Deploy → Manage deployments**, click the
   pencil ✏, set **Version** to **New version**, and click **Deploy**. The link stays the same.

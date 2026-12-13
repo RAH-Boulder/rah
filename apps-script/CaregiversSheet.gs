@@ -14,10 +14,10 @@
  * Use at least 12 characters; the page shows a warning if the passcode is shorter.
  *
  * Annual training emails: once turned on (Caregivers menu > Turn on daily training
- * emails), every morning each active caregiver whose training is due within REMINDER_DAYS,
- * or overdue, and who hasn't been emailed for that due date yet, gets TRAINING_EMAIL from
- * your Google account. After training is marked completed the due date moves on, so they're
- * emailed again next time.
+ * emails), every morning each active caregiver with an email gets TRAINING_EMAIL from your
+ * Google account 30 days before their training is due, then once a week, then the day before
+ * it's due. No emails after the due date. Marking training completed moves the due date on,
+ * which stops these and starts the next round 30 days before the new date.
  */
 
 const CAREGIVERS = {
@@ -53,7 +53,23 @@ const DATE_HEADERS = ["Hire date", "License expires", "Insurance expires", "Trai
   "Reminder sent for", "Reminder sent on"];
 
 // ---------- Annual training email ----------
-const REMINDER_DAYS = 30;            // same as trainingDays on the page
+const REMINDER_DAYS = 30;            // first email this many days before the due date
+const REMINDER_EVERY = 7;            // then every this many days, plus the day before
+
+/** Should this caregiver get the training email today? (dates are "yyyy-MM-dd") */
+function emailDueToday(c, today) {
+  if (c.removed || c.inactive || !/^\d{4}-\d{2}-\d{2}$/.test(c.trainingDue)) return false;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(c.email || "").trim())) return false;
+  const left = dayDiff(today, c.trainingDue);
+  if (left < 1 || left > REMINDER_DAYS) return false;            // not yet, or due date reached
+  if (c.reminderFor !== c.trainingDue || !c.reminderOn) return true; // first email for this due date
+  if (c.reminderOn === today) return false;                       // already sent today
+  return left === 1 || dayDiff(c.reminderOn, today) >= REMINDER_EVERY; // day before, or weekly
+}
+function dayDiff(a, b) { // b - a in days
+  const p = function (s) { const x = s.split("-").map(Number); return Date.UTC(x[0], x[1] - 1, x[2]); };
+  return Math.round((p(b) - p(a)) / 864e5);
+}
 const SIGN_OFF_NAME = "Shana";
 const TRAINING_LINK = "https://rah-boulder.github.io/rah/carer-training/";
 const TRAINING_SUBJECT = "Your Annual Caregiver Training is due {DUE DATE}";
@@ -104,14 +120,11 @@ function sendTrainingEmails() {
     const rows = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
     const col = function (h) { return headers.indexOf(h) + 1; };
     const today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
-    const limit = Utilities.formatDate(new Date(Date.now() + REMINDER_DAYS * 864e5), tz, "yyyy-MM-dd");
     const sent = [];
     rows.forEach(function (row, i) {
       const c = CAREGIVERS.fromCells(rowCells(headers, row, tz));
-      if (c.removed || c.inactive || !/^\d{4}-\d{2}-\d{2}$/.test(c.trainingDue) || c.trainingDue > limit) return;
-      if (c.reminderFor === c.trainingDue) return; // already emailed for this due date
-      const email = String(c.email || "").trim();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return;
+      if (!emailDueToday(c, today)) return;
+      const email = String(c.email).trim();
       if (MailApp.getRemainingDailyQuota() < 1) return;
       sendTrainingEmail(email, c.first, c.trainingDue);
       sheet.getRange(i + 2, col("Reminder sent for")).setNumberFormat("@").setValue(c.trainingDue);
@@ -150,7 +163,7 @@ function turnOnDailyEmails() {
   const ui = SpreadsheetApp.getUi();
   const due = whoWouldBeEmailed();
   const ok = ui.alert("Turn on daily training emails?",
-    "Every morning, caregivers whose training is due within " + REMINDER_DAYS + " days (or overdue) get the training email once." +
+    "Caregivers get the training email 30 days before it's due, then once a week, then the day before." +
     (due.length ? "\n\nRight now that sends to: " + due.join(", ") + "." : "\n\nNobody is due right now."),
     ui.ButtonSet.OK_CANCEL);
   if (ok !== ui.Button.OK) return;
@@ -172,13 +185,11 @@ function whoWouldBeEmailed() {
   const sheet = tab(ss, CAREGIVERS);
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
   if (sheet.getLastRow() < 2) return [];
-  const limit = Utilities.formatDate(new Date(Date.now() + REMINDER_DAYS * 864e5), tz, "yyyy-MM-dd");
-  return sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues().map(function (row) {
-    return CAREGIVERS.fromCells(rowCells(headers, row, tz));
-  }).filter(function (c) {
-    return !c.removed && !c.inactive && /^\d{4}-\d{2}-\d{2}$/.test(c.trainingDue) && c.trainingDue <= limit &&
-      c.reminderFor !== c.trainingDue && /@/.test(String(c.email || ""));
-  }).map(function (c) { return c.first + " " + c.last; });
+  const today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues()
+    .map(function (row) { return CAREGIVERS.fromCells(rowCells(headers, row, tz)); })
+    .filter(function (c) { return emailDueToday(c, today); })
+    .map(function (c) { return c.first + " " + c.last; });
 }
 
 /**

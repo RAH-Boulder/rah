@@ -147,10 +147,10 @@ row outright would bring it back from computers that still have it).
 
 ## Annual training emails
 
-When a caregiver's annual training is due within 30 days (or overdue), the script emails them
-the training reminder once, from the Google account that owns the script, signed "Shana", with a
-link to the training site. After training is marked completed the due date moves on, so they're
-emailed again next time. **Reminder sent for** / **Reminder sent on** record what was sent; the
+The script emails each caregiver the training reminder 30 days before their training is due,
+then once a week, then the day before it's due (none after the due date). It's sent from the
+Google account that owns the script, signed "Shana", with a link to the training site. Marking
+training completed moves the due date on, which stops the emails until 30 days before the next one. **Reminder sent for** / **Reminder sent on** record what was sent; the
 page shows it under each name in the Annual training list. Inactive caregivers and anyone without
 an **Email** are skipped. The wording is `TRAINING_EMAIL` near the top of the script.
 

@@ -160,7 +160,9 @@
   // Training emails are sent by the Google Sheet's script each morning; this shows what it did.
   function emailNote(c) {
     if (!c.email) return `<button type="button" class="email-note missing" data-edit="${esc(c.id)}" data-focus="email">✉ No email on file — add one</button>`;
-    if (c.reminderFor && c.reminderFor === c.trainingDue) return `<span class="email-note sent">✉ Training email sent ${fmt(c.reminderOn)}</span>`;
+    const sent = c.reminderFor && c.reminderFor === c.trainingDue;
+    if (sent) return `<span class="email-note sent">✉ Last training email sent ${fmt(c.reminderOn)}</span>`;
+    if (daysBetween(today(), c.trainingDue) < 1) return `<span class="email-note">✉ No training emails were sent for this due date</span>`;
     return `<span class="email-note">✉ Training email goes out the next morning</span>`;
   }
 

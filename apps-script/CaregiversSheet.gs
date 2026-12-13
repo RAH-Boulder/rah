@@ -60,6 +60,8 @@ const REMINDER_EVERY = 7;            // then every this many days, plus the day 
 function emailDueToday(c, today) {
   if (c.removed || c.inactive || !/^\d{4}-\d{2}-\d{2}$/.test(c.trainingDue)) return false;
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(c.email || "").trim())) return false;
+  // Training already done for this due date (completed within 60 days before it, or later)?
+  if (/^\d{4}-\d{2}-\d{2}$/.test(c.lastTraining) && dayDiff(c.lastTraining, c.trainingDue) <= 60) return false;
   const left = dayDiff(today, c.trainingDue);
   if (left < 1 || left > REMINDER_DAYS) return false;            // not yet, or due date reached
   if (c.reminderFor !== c.trainingDue || !c.reminderOn) return true; // first email for this due date

@@ -1,5 +1,11 @@
 # Prospect Follow-ups: step-by-step guide
 
+**The link for everyone:**
+https://script.google.com/a/macros/seniorcareboulder.com/s/AKfycbzUBEzN7eEroQA-mZo5ELa1Wb0gzW14itQsl6cTFZMRpNbLstP4BTEmA-I2LJ-4MGflFA/exec
+
+It only opens for people signed in to a seniorcareboulder.com Google account who are listed in
+the Staff tab (plus shana@ and caremanager@).
+
 ## Part 1: Set it up (once, about 15 minutes)
 
 Do this on a computer, signed in to **shana@seniorcareboulder.com**.

@@ -77,7 +77,7 @@ Do this on a computer, signed in to **shana@seniorcareboulder.com**.
 
 ### Add a new prospect
 1. Open the link and click **+ Add prospect**.
-2. Type the prospect's **first name** and **last name**, **mobile phone**, **who the care is for**,
+2. Type the prospect's **first name** and **last name**, **mobile phone** (optional), **who the care is for**,
    and pick the **referral source** (choose "Other…" if it's not in the list).
 3. **First contact** is today unless you change it.
 4. If you've already texted them today, tick **I've already sent the Day 1 text**.

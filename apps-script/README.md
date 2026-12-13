@@ -269,3 +269,99 @@ directly in the sheet are in the sheet's version history, not the Audit log.
 
 **Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy** keeps the
 same URL.
+
+---
+
+# Prospect follow-ups (Google-hosted)
+
+Replaces the "Prospect Texting Template" spreadsheet. Each new prospect gets five follow-up
+texts: **Day 1, Day 2, Day 3, Day 14 and Day 45** (Day 1 is the first contact; Day 2 = +1 day,
+Day 3 = +2, Day 14 = +14, Day 45 = +45, the same as the spreadsheet). When a text is due, the
+script emails **shana@seniorcareboulder.com** and **caremanager@seniorcareboulder.com** the text,
+ready to copy, with a **Mark as sent** button. Files: `apps-script/prospects/Code.gs` and
+`apps-script/prospects/Index.html`.
+
+## How it works
+
+- **Adding a prospect** (first name, phone, who the care is for, referral source, first contact
+  date): the Day 1 text is emailed straight away, unless you tick "I've already sent the Day 1 text".
+- **Every morning around 8 am** the script emails each text that has become due. Each text is
+  emailed **once**.
+- **Mark as sent** in the email (or on the page) records who sent it and when. If the other person
+  then clicks their button, the page tells them it was already sent and by whom, and nothing
+  changes, so the prospect never gets the same text twice. Marked by mistake? Click **Undo**.
+- If a text was never marked sent and the next one becomes due, only the newer one is emailed,
+  so the prospect doesn't get two texts back to back. The older one shows as "Not sent".
+- **Stop follow-ups** on a prospect (Responded, Became a client, Not interested, Asked us to stop
+  texting, …) and no more texts are emailed. **Start follow-ups again** undoes it.
+- The page lists **Texts to send now** with **Copy text** and **Open in Messages** (on a phone,
+  opens a new text with the message filled in), what's **Coming up** in the next 7 days, and **All
+  prospects** with each one's progress.
+
+## HIPAA and privacy
+
+- Everything stays in your Google Workspace (Sheets, Apps Script and Gmail, covered by your
+  Google Workspace BAA). Nothing is stored on GitHub, on staff computers or in the browser.
+- Staff sign in with **their own work Google account**; no shared passcode. Only the sheet's owner,
+  the two notification addresses and people in the **Staff** tab can open the page. People outside
+  your organization can't open it at all.
+- Every view and change is written to the **Audit log** tab (time, who, what, which prospect).
+- Emails only go to addresses in your own domain: if someone changes `NOTIFY_EMAILS` to an outside
+  address, the script refuses to send to it.
+- Keep the Google Sheet itself shared only with yourself (and a backup admin); staff use the page.
+- The texts themselves go from staff phones. Keep them to what's in the templates (no health
+  details), as now.
+
+## Set it up (about 10 minutes)
+
+1. Create a new Google Sheet in the **seniorcareboulder.com** account, e.g. "Prospect Follow-ups".
+   Keep it private (**Share → General access → Restricted**).
+2. Check **File → Settings → Time zone** is **(GMT-07:00) Denver**.
+3. **Extensions → Apps Script**. In **Code.gs**, replace everything with
+   `apps-script/prospects/Code.gs`. Save.
+4. Click **+** next to Files → **HTML**, name it `Index` (exactly), replace everything with
+   `apps-script/prospects/Index.html`. Save.
+5. **Deploy → New deployment** → gear → **Web app**. **Execute as: Me**. **Who has access: Anyone
+   within Senior Care Boulder** (your organization). **Deploy**, **Authorize access** and allow it
+   (it asks to manage the spreadsheet, send email as you and run on a schedule). Copy the
+   **Web app URL**.
+6. Open the URL yourself once. This creates the **Prospects**, **Staff**, **Messages**, **Referral
+   sources** and **Audit log** tabs, and lets the emails link back to the page.
+7. Click **Turn on daily emails** at the top of the page (or, in the sheet, **Prospects → Turn on
+   daily emails**). **Prospects → Send me a test email** sends you a sample.
+8. In the **Staff** tab, add the work email of everyone else who should use the page (Email
+   column), with their first name in the **Name** column. That's the name their texts are signed
+   with (it can be changed per prospect).
+9. Give staff the web app URL (bookmark it on phones and computers).
+
+To remove someone's access, delete their row in the Staff tab; it takes effect immediately.
+
+## Changing things
+
+- **Wording of the texts:** edit the **Message** column in the **Messages** tab. Placeholders:
+  `{first}` prospect's first name, `{careFor}` who the care is for, `{source}` referral source,
+  `{sender}` the name texts are signed with. Changes apply to texts not yet sent.
+- **Referral sources:** add or remove rows in the **Referral sources** tab. The form also has
+  "Other…" for a one-off.
+- **Who gets the emails:** `NOTIFY_EMAILS` at the top of `Code.gs`. **What time:** `EMAIL_HOUR`
+  (turn daily emails off and on again after changing it).
+- **The schedule (which days):** `STEPS` at the top of `Code.gs`.
+
+After changing the script: **Deploy → Manage deployments → edit (pencil) → Version: New version →
+Deploy** keeps the same URL.
+
+## Editing in the sheet
+
+You can edit the Prospects tab directly; **Updated** is filled in for you. The "Day N sent"
+columns hold when each text was marked sent, "sent by" who, and "emailed" when the reminder
+went out. To delete a prospect put `Yes` in **Deleted**. **Status** is `Active` or `Stopped`.
+Edits made directly in the sheet are in the sheet's version history, not the Audit log.
+
+## Troubleshooting
+
+- **"You don't have access"**: the page shows which account Google sees. Add exactly that email
+  to the Staff tab.
+- **The email's button doesn't open the page**: you need to be signed in to your
+  seniorcareboulder.com Google account in that browser.
+- **No emails**: in Apps Script choose `checkSetup` next to Run, click Run, and read the Execution
+  log. It shows who emails go to, whether daily emails are on and the web app address.

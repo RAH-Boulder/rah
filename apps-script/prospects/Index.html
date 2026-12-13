@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <style>
+:root {
+  --bg: #f6f3ee; --card: #ffffff; --ink: #1f2a37; --muted: #5b6573; --line: #e3ddd3;
+  --accent: #b5303a; --accent-ink: #ffffff; --accent-soft: #f8e7e8;
+  --good: #1f7a4d; --good-bg: #e7f4ec; --warn: #8a5a00; --warn-bg: #fdf2dc;
+  --shadow: 0 1px 2px rgba(31, 42, 55, .06), 0 2px 8px rgba(31, 42, 55, .05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15191f; --card: #1e242c; --ink: #e8ecf1; --muted: #a3adba; --line: #313a45;
+    --accent: #e0606a; --accent-ink: #15191f; --accent-soft: #3a1f22;
+    --good: #6cd19d; --good-bg: #183026; --warn: #f0c060; --warn-bg: #3a2f17; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
+.muted { color: var(--muted); }
+.small { font-size: .875rem; }
+[hidden] { display: none !important; }
+
+.top { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
+.top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; padding-bottom: 10px; }
+.top-row p { margin: 2px 0 0; }
+main { padding-top: 16px; padding-bottom: 48px; }
+
+input[type="text"], input[type="tel"], input[type="search"], input[type="date"], select, textarea {
+  width: 100%; font: inherit; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px;
+}
+textarea { resize: vertical; }
+input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+label { display: block; font-weight: 600; font-size: .875rem; margin-bottom: 12px; }
+label > input, label > select, label > textarea { margin-top: 4px; font-weight: 400; }
+label.check { display: flex; align-items: flex-start; gap: 8px; font-weight: 500; }
+label.check input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; }
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 480px) { .field-grid { grid-template-columns: 1fr; } }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 16px; border-radius: 10px;
+  background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent);
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.btn.ghost { background: transparent; color: var(--accent); }
+.btn.grey { background: transparent; color: var(--muted); border-color: var(--line); }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: .875rem; }
+.btn.done { background: var(--good-bg); color: var(--good); border-color: var(--good); }
+.btn:disabled { opacity: .5; cursor: default; }
+.link { background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.link.grey { color: var(--muted); }
+.icon-btn { background: none; border: 0; font-size: 1.1rem; color: var(--muted); width: 44px; height: 44px; cursor: pointer; border-radius: 10px; flex: none; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); margin-bottom: 16px; scroll-margin-top: 90px; }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.empty { color: var(--muted); padding: 12px 0 4px; }
+.banner { border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-weight: 600; }
+.banner.good { background: var(--good-bg); color: var(--good); }
+.banner.warn { background: var(--warn-bg); color: var(--warn); }
+.banner .spacer { flex: 1; }
+.banner .btn { min-height: 36px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow); }
+.tile-num { font-size: 1.8rem; font-weight: 700; line-height: 1.1; color: var(--good); }
+.tile.hot .tile-num { color: var(--accent); }
+.tile-label { font-size: .85rem; color: var(--muted); font-weight: 600; }
+
+.due { border-top: 1px solid var(--line); padding: 14px 0; }
+.due:first-of-type { border-top: 0; }
+.due-head { display: flex; gap: 8px 16px; align-items: baseline; flex-wrap: wrap; }
+.name-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; cursor: pointer; text-align: left; }
+.name-btn:hover { color: var(--accent); text-decoration: underline; }
+.when { font-size: .85rem; font-weight: 700; color: var(--accent); }
+.when.today { color: var(--warn); }
+.meta { font-size: .875rem; color: var(--muted); }
+.msg { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: .95rem; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.row { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); align-items: baseline; flex-wrap: wrap; }
+.row:first-child { border-top: 0; }
+
+.table-wrap { overflow-x: auto; margin: 8px -16px 0; padding: 0 16px; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th { text-align: left; white-space: nowrap; border-bottom: 2px solid var(--line); color: var(--muted); padding: 8px 6px; }
+td { padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td.name { font-weight: 600; white-space: normal; min-width: 130px; }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tbody tr:focus { background: var(--accent-soft); outline: none; }
+tr.off td { color: var(--muted); }
+.dots { display: inline-flex; gap: 4px; }
+.dot { font-size: .7rem; font-weight: 700; border-radius: 999px; padding: 1px 6px; background: var(--line); color: var(--muted); }
+.dot.sent { background: var(--good-bg); color: var(--good); }
+.dot.now { background: var(--accent); color: var(--accent-ink); }
+.dot.missed { background: var(--warn-bg); color: var(--warn); }
+.tag { font-size: .75rem; font-weight: 600; background: var(--line); color: var(--muted); border-radius: 999px; padding: 1px 8px; }
+.tag.good { background: var(--good-bg); color: var(--good); }
+.list-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.list-tools input[type="search"] { flex: 1 1 220px; }
+.list-tools label { margin: 0; }
+
+dialog { border: 0; padding: 0; border-radius: 16px; background: var(--card); color: var(--ink); width: min(620px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+dialog::backdrop { background: rgba(15, 20, 26, .5); }
+.dialog-inner { padding: 16px; }
+.dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.dialog-head h2 { font-size: 1.2rem; }
+.dialog-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.spacer { flex: 1; }
+.step { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.step-head { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.step-head b { min-width: 60px; }
+.step details summary { cursor: pointer; font-size: .85rem; color: var(--muted); margin-top: 4px; }
+.info { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: .9rem; margin-bottom: 12px; }
+.info dt { color: var(--muted); }
+.info dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.stop-box { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 10px 16px; border-radius: 10px; font-size: .9rem; z-index: 50; max-width: calc(100vw - 32px); display: flex; gap: 14px; align-items: center; }
+#toast button { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; }
+#error-box { background: var(--accent-soft); color: var(--accent); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <div>
+        <h1>Prospect Follow-ups</h1>
+        <p class="small muted"><span id="today"></span> · Signed in as <?= userEmail ?></p>
+      </div>
+      <button type="button" class="btn small" id="add-btn" hidden>+ Add prospect</button>
+    </div>
+  </header>
+
+  <div id="flash-data" hidden data-json="<?= flashJson ?>"></div>
+
+  <main class="wrap">
+    <div id="error-box" hidden></div>
+    <div id="flash" hidden></div>
+    <section class="card" id="loading"><p class="small">Loading prospects…</p></section>
+
+    <div id="app" hidden>
+      <div class="banner warn" id="emails-off" hidden>
+        <span>Daily emails are off: nobody is told when texts are due.</span><span class="spacer"></span>
+        <button type="button" class="btn small" id="emails-on-btn">Turn on daily emails</button>
+      </div>
+
+      <div class="tiles">
+        <a class="tile hot" href="#now-card"><span class="tile-num" id="now-count">0</span><span class="tile-label">Texts to send now</span></a>
+        <a class="tile" href="#soon-card"><span class="tile-num" id="soon-count">0</span><span class="tile-label">Due in the next 7 days</span></a>
+        <a class="tile" href="#all-card"><span class="tile-num" id="active-count">0</span><span class="tile-label">Prospects being followed up</span></a>
+      </div>
+
+      <section class="card" id="now-card">
+        <div class="card-head">
+          <div>
+            <h2>Texts to send now</h2>
+            <p class="small muted">Send the text from your phone, then click <b>Mark sent</b> so nobody sends it again.</p>
+          </div>
+        </div>
+        <div id="now-list"></div>
+      </section>
+
+      <section class="card" id="soon-card">
+        <h2>Coming up</h2>
+        <p class="small muted">Texts due in the next 7 days. Each one is emailed to <span id="notify-to"></span> on the morning it's due.</p>
+        <div id="soon-list"></div>
+      </section>
+
+      <section class="card" id="all-card">
+        <div class="card-head"><h2>All prospects</h2></div>
+        <div class="list-tools">
+          <input type="search" id="search" placeholder="Search by name, care for, referral source or phone" aria-label="Search prospects">
+          <label class="check"><input type="checkbox" id="show-done"> Show stopped and finished</label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Care for</th><th>Referral source</th><th>First contact</th><th>Texts</th><th>Status</th></tr></thead>
+            <tbody id="all-rows"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="all-empty" hidden>No prospects to show.</p>
+      </section>
+    </div>
+  </main>
+
+  <!-- Add / edit -->
+  <dialog id="edit-dlg">
+    <form class="dialog-inner" id="edit-form" method="dialog">
+      <div class="dialog-head"><h2 id="edit-title">Add prospect</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+      <div class="field-grid">
+        <label>Prospect first name <input type="text" name="first" required autocomplete="off"></label>
+        <label>Last name <input type="text" name="last" autocomplete="off"></label>
+        <label>Mobile phone <input type="tel" name="phone" autocomplete="off" placeholder="(303) 555-0100"></label>
+        <label>Who's the care for? <input type="text" name="careFor" autocomplete="off" placeholder="e.g. Marilyn, or her mom"></label>
+        <label>Referral source
+          <select name="sourceSel" id="source-sel"></select>
+        </label>
+        <label id="source-other-wrap" hidden>Other referral source <input type="text" name="sourceOther" autocomplete="off"></label>
+        <label>First contact (Day 1) <input type="date" name="start" required></label>
+        <label>Sign texts as <input type="text" name="sender" autocomplete="off"></label>
+      </div>
+      <label>Notes <textarea name="notes" rows="2"></textarea></label>
+      <label class="check" id="day1-wrap"><input type="checkbox" name="day1Sent"> I've already sent the Day 1 text (otherwise it's emailed now)</label>
+      <div class="dialog-foot"><span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn" id="save-btn">Save</button></div>
+    </form>
+  </dialog>
+
+  <!-- Prospect details -->
+  <dialog id="detail-dlg">
+    <div class="dialog-inner">
+      <div class="dialog-head"><h2 id="d-name"></h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+      <dl class="info" id="d-info"></dl>
+      <div id="d-steps"></div>
+      <div class="stop-box" id="d-stop"></div>
+      <div class="dialog-foot">
+        <button type="button" class="link grey" id="d-delete">Delete prospect</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="d-edit">Edit details</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" hidden><span id="toast-msg"></span><button type="button" id="toast-undo" hidden>Undo</button></div>
+
+<script>
+(function () {
+  "use strict";
+  let D = null;            // everything from getData()
+  let current = null;      // prospect open in the details dialog
+  const $ = (id) => document.getElementById(id);
+
+  // google.script.run calls the functions in Code.gs, as the signed-in staff member.
+  function call(fn, ...args) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+    });
+  }
+  function showError(err) {
+    const box = $("error-box");
+    box.textContent = "Something went wrong: " + ((err && err.message) || err) + ". Reload the page and try again.";
+    box.hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- dates and text ----------
+  const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function parse(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; }
+  function addDays(s, n) { const d = parse(s); if (!d) return ""; d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function nice(s) { const d = parse(s); return d ? DAYS[d.getUTCDay()] + " " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate() : "—"; }
+  function daysBetween(a, b) { return Math.round((parse(b) - parse(a)) / 86400000); }
+  function stamp(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d)) return iso;
+    return MONTHS[d.getMonth()] + " " + d.getDate() + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  const name = (p) => ((p.first || "") + " " + (p.last || "")).trim() || "(no name)";
+  const who = (email) => email === D.user ? "you" : String(email || "").split("@")[0];
+  function fill(tpl, p) {
+    const v = { first: p.first, careFor: p.careFor || "your loved one", source: p.source, sender: p.sender };
+    return String(tpl || "").replace(/\{(first|careFor|source|sender)\}/g, (_, k) => String(v[k] || "").trim());
+  }
+  function smsHref(p, text) {
+    let digits = String(p.phone || "").replace(/[^\d+]/g, "");
+    if (/^\d{10}$/.test(digits)) digits = "+1" + digits;
+    return digits ? "sms:" + digits + "?&body=" + encodeURIComponent(text) : "";
+  }
+
+  // Each step: sent, now (the one to send), missed (a later one is already due), or upcoming.
+  function stepStates(p) {
+    const today = D.today;
+    let cur = -1;
+    D.steps.forEach((s, i) => { if (p.start && addDays(p.start, s.offset) <= today) cur = i; });
+    return D.steps.map((s, i) => {
+      const due = addDays(p.start, s.offset);
+      const st = p.steps[i] || {};
+      let state = "upcoming";
+      if (st.sent) state = "sent";
+      else if (i === cur && !p.stopped) state = "now";
+      else if (i < cur) state = "missed";
+      return { i: i, label: s.label, due: due, state: state, sent: st.sent, by: st.by, emailed: st.emailed, text: fill(s.text, p) };
+    });
+  }
+  function finished(p) { return (p.steps[D.steps.length - 1] || {}).sent; }
+  function statusTag(p) {
+    if (p.stopped) return '<span class="tag">Stopped' + (p.stopReason ? ": " + esc(p.stopReason) : "") + "</span>";
+    if (finished(p)) return '<span class="tag good">All texts sent</span>';
+    return '<span class="tag good">Active</span>';
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+  // ---------- rendering ----------
+  function render() {
+    $("today").textContent = nice(D.today);
+    $("notify-to").textContent = D.notify.join(" and ");
+    $("emails-off").hidden = D.emailsOn || !D.owner;
+    const list = D.prospects;
+
+    // Texts to send now
+    const now = [];
+    list.forEach((p) => { if (!p.stopped) stepStates(p).forEach((s) => { if (s.state === "now") now.push({ p: p, s: s }); }); });
+    now.sort((a, b) => a.s.due < b.s.due ? -1 : a.s.due > b.s.due ? 1 : 0);
+    $("now-count").textContent = now.length;
+    $("now-list").innerHTML = now.length ? now.map(({ p, s }) => {
+      const late = daysBetween(s.due, D.today);
+      const when = late > 0 ? "due " + nice(s.due) + " (" + late + " day" + (late === 1 ? "" : "s") + " ago)" : "due today";
+      const sms = smsHref(p, s.text);
+      return '<div class="due">' +
+        '<div class="due-head"><button type="button" class="name-btn" data-open="' + esc(p.id) + '">' + esc(name(p)) + "</button>" +
+        "<b>" + esc(s.label) + " text</b>" + '<span class="when' + (late > 0 ? "" : " today") + '">' + esc(when) + "</span></div>" +
+        '<div class="meta">' + esc(p.phone || "No phone") + (p.careFor ? " · care for " + esc(p.careFor) : "") +
+        (s.emailed ? " · emailed " + esc(stamp(s.emailed)) : "") + "</div>" +
+        '<div class="msg">' + esc(s.text) + "</div>" +
+        '<div class="btn-row">' +
+        '<button type="button" class="btn small" data-mark="' + esc(p.id) + '" data-step="' + s.i + '">✓ Mark sent</button>' +
+        '<button type="button" class="btn small ghost" data-copy="' + esc(p.id) + '" data-step="' + s.i + '">Copy text</button>' +
+        (sms ? '<a class="btn small ghost" href="' + esc(sms) + '" data-sms="' + esc(p.id) + '" data-step="' + s.i + '">Open in Messages</a>' : "") +
+        "</div></div>";
+    }).join("") : '<p class="empty">Nothing to send right now. 🎉</p>';
+
+    // Coming up in 7 days
+    const until = addDays(D.today, 7);
+    const soon = [];
+    list.forEach((p) => {
+      if (p.stopped) return;
+      stepStates(p).forEach((s) => { if (s.state === "upcoming" && s.due > D.today && s.due <= until) soon.push({ p: p, s: s }); });
+    });
+    soon.sort((a, b) => a.s.due < b.s.due ? -1 : a.s.due > b.s.due ? 1 : 0);
+    $("soon-count").textContent = soon.length;
+    $("soon-list").innerHTML = soon.length ? soon.map(({ p, s }) =>
+      '<div class="row"><b style="min-width:110px">' + esc(nice(s.due)) + "</b>" +
+      '<button type="button" class="name-btn" data-open="' + esc(p.id) + '">' + esc(name(p)) + "</button>" +
+      '<span class="meta">' + esc(s.label) + " text</span></div>").join("") : '<p class="empty">Nothing due in the next 7 days.</p>';
+
+    // All prospects
+    const active = list.filter((p) => !p.stopped && !finished(p));
+    $("active-count").textContent = active.length;
+    const q = $("search").value.trim().toLowerCase();
+    const showDone = $("show-done").checked;
+    const rows = list.filter((p) => (showDone || (!p.stopped && !finished(p))) &&
+      (!q || [name(p), p.careFor, p.source, p.phone].join(" ").toLowerCase().indexOf(q) >= 0))
+      .sort((a, b) => a.start < b.start ? 1 : a.start > b.start ? -1 : 0);
+    $("all-rows").innerHTML = rows.map((p) => {
+      const dots = stepStates(p).map((s) => '<span class="dot ' + s.state + '" title="' + esc(s.label + ": " +
+        (s.state === "sent" ? "sent " + stamp(s.sent) + " by " + s.by : s.state === "now" ? "to send now" : s.state === "missed" ? "not sent" : "due " + nice(s.due))) + '">' +
+        esc(s.label.replace("Day ", "")) + "</span>").join("");
+      return '<tr tabindex="0" data-open="' + esc(p.id) + '" class="' + (p.stopped || finished(p) ? "off" : "") + '">' +
+        '<td class="name">' + esc(name(p)) + "</td><td>" + esc(p.careFor || "—") + "</td><td>" + esc(p.source || "—") + "</td>" +
+        "<td>" + esc(nice(p.start)) + '</td><td><span class="dots">' + dots + "</span></td><td>" + statusTag(p) + "</td></tr>";
+    }).join("");
+    $("all-empty").hidden = rows.length > 0;
+
+    if (current && $("detail-dlg").open) {
+      const fresh = byId(current.id);
+      if (fresh) renderDetail(fresh); else $("detail-dlg").close();
+    }
+  }
+
+  function byId(id) { return D.prospects.filter((p) => p.id === id)[0]; }
+  function replace(p) {
+    if (!p) return;
+    const i = D.prospects.findIndex((x) => x.id === p.id);
+    if (p.removed) { if (i >= 0) D.prospects.splice(i, 1); }
+    else if (i >= 0) D.prospects[i] = p; else D.prospects.push(p);
+  }
+
+  function renderDetail(p) {
+    current = p;
+    $("d-name").textContent = name(p);
+    const info = [["Phone", p.phone || "—"], ["Care for", p.careFor || "—"], ["Referral source", p.source || "—"],
+      ["First contact", nice(p.start)], ["Texts signed as", p.sender || "—"], ["Status", null], ["Notes", p.notes || "—"],
+      ["Added by", (p.addedBy || "—") + (p.addedOn ? ", " + stamp(p.addedOn) : "")]];
+    $("d-info").innerHTML = info.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (v === null ? statusTag(p) : esc(v)) + "</dd>").join("");
+    $("d-steps").innerHTML = stepStates(p).map((s) => {
+      const what = s.state === "sent" ? "Sent " + stamp(s.sent) + " by " + who(s.by)
+        : s.state === "now" ? "To send now (due " + nice(s.due) + ")"
+        : s.state === "missed" ? "Not sent (was due " + nice(s.due) + ")"
+        : "Due " + nice(s.due);
+      const btn = s.state === "sent"
+        ? '<button type="button" class="link grey" data-unmark="' + esc(p.id) + '" data-step="' + s.i + '">Mark not sent</button>'
+        : '<button type="button" class="btn small' + (s.state === "now" ? "" : " ghost") + '" data-mark="' + esc(p.id) + '" data-step="' + s.i + '">✓ Mark sent</button>';
+      const sms = smsHref(p, s.text);
+      return '<div class="step"><div class="step-head"><b>' + esc(s.label) + '</b><span class="meta" style="flex:1">' + esc(what) +
+        (s.emailed && s.state !== "sent" ? " · emailed " + esc(stamp(s.emailed)) : "") + "</span>" + btn + "</div>" +
+        "<details" + (s.state === "now" ? " open" : "") + "><summary>Message</summary>" + '<div class="msg">' + esc(s.text) + "</div>" +
+        '<div class="btn-row"><button type="button" class="btn small ghost" data-copy="' + esc(p.id) + '" data-step="' + s.i + '">Copy text</button>' +
+        (sms ? '<a class="btn small ghost" href="' + esc(sms) + '" data-sms="' + esc(p.id) + '" data-step="' + s.i + '">Open in Messages</a>' : "") +
+        "</div></details></div>";
+    }).join("");
+    $("d-stop").innerHTML = p.stopped
+      ? '<p class="small">Follow-ups were stopped' + (p.stoppedOn ? " on " + esc(nice(p.stoppedOn)) : "") + (p.stopReason ? " (" + esc(p.stopReason) + ")" : "") +
+        '. No more texts are emailed.</p><button type="button" class="btn small ghost" id="d-restart">Start follow-ups again</button>'
+      : '<label>Stop follow-ups (no more texts or emails) <select id="d-reason"><option value="">Choose why…</option>' +
+        D.stopReasons.map((r) => "<option>" + esc(r) + "</option>").join("") + "</select></label>" +
+        '<button type="button" class="btn small ghost" id="d-stop-btn">Stop follow-ups</button>';
+  }
+
+  // ---------- actions ----------
+  let toastTimer = null, undoFn = null;
+  function toast(msg, undo) {
+    $("toast-msg").textContent = msg;
+    undoFn = undo || null;
+    $("toast-undo").hidden = !undo;
+    $("toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $("toast").hidden = true; undoFn = null; }, undo ? 8000 : 4000);
+  }
+  $("toast-undo").addEventListener("click", () => { const f = undoFn; $("toast").hidden = true; undoFn = null; if (f) f(); });
+
+  async function mark(id, i, sent) {
+    try {
+      const res = await call("markSent", id, i, sent);
+      replace(res.prospect);
+      render();
+      const label = D.steps[i].label, p = res.prospect;
+      if (res.already && sent) toast(label + " text was already marked sent by " + who(p.steps[i].by) + " — not sending again.");
+      else if (sent) toast(label + " text to " + name(p) + " marked sent.", () => mark(id, i, false));
+      else toast(label + " text marked not sent.");
+    } catch (err) { showError(err); }
+  }
+
+  async function copyText(id, i) {
+    const p = byId(id); if (!p) return;
+    const text = fill(D.steps[i].text, p);
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+      const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } finally { ta.remove(); }
+    }
+    toast("Copied. Paste it into a text to " + (p.phone || p.first) + ", then click Mark sent.");
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-mark],[data-unmark],[data-copy],[data-open],[data-close],[data-sms]");
+    if (!t) return;
+    if (t.hasAttribute("data-close")) { t.closest("dialog").close(); return; }
+    if (t.hasAttribute("data-sms")) { return; } // the link opens the phone's Messages app
+    if (t.hasAttribute("data-mark")) { t.disabled = true; mark(t.getAttribute("data-mark"), +t.getAttribute("data-step"), true); return; }
+    if (t.hasAttribute("data-unmark")) { mark(t.getAttribute("data-unmark"), +t.getAttribute("data-step"), false); return; }
+    if (t.hasAttribute("data-copy")) { copyText(t.getAttribute("data-copy"), +t.getAttribute("data-step")); return; }
+    if (t.hasAttribute("data-open")) { const p = byId(t.getAttribute("data-open")); if (p) { renderDetail(p); $("detail-dlg").showModal(); } }
+  });
+  $("all-rows").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset.open) e.target.click(); });
+  $("search").addEventListener("input", render);
+  $("show-done").addEventListener("change", render);
+
+  // Details dialog buttons
+  $("detail-dlg").addEventListener("click", async (e) => {
+    const p = current; if (!p) return;
+    if (e.target.id === "d-stop-btn") {
+      const reason = $("d-reason").value;
+      if (!reason) { $("d-reason").focus(); toast("Choose why the follow-ups are stopping."); return; }
+      try { const res = await call("setStopped", p.id, true, reason); replace(res.prospect); render(); toast("Follow-ups stopped for " + name(p) + ".", () => restart(p.id)); }
+      catch (err) { showError(err); }
+    }
+    if (e.target.id === "d-restart") restart(p.id);
+  });
+  async function restart(id) {
+    try { const res = await call("setStopped", id, false, ""); replace(res.prospect); render(); toast("Follow-ups started again."); }
+    catch (err) { showError(err); }
+  }
+  $("d-delete").addEventListener("click", async () => {
+    const p = current; if (!p) return;
+    if (!confirm("Delete " + name(p) + "? They'll be removed from this page and no more texts will be emailed. (The row stays in the sheet, marked Deleted.)")) return;
+    try { await call("deleteProspect", p.id); D.prospects = D.prospects.filter((x) => x.id !== p.id); $("detail-dlg").close(); render(); toast("Deleted."); }
+    catch (err) { showError(err); }
+  });
+  $("d-edit").addEventListener("click", () => { const p = current; $("detail-dlg").close(); openEdit(p); });
+
+  // ---------- add / edit ----------
+  const form = $("edit-form");
+  function openEdit(p) {
+    form.reset();
+    const sources = D.sources.slice();
+    if (p && p.source && sources.indexOf(p.source) < 0) sources.push(p.source);
+    $("source-sel").innerHTML = '<option value="">Choose…</option>' + sources.map((s) => "<option>" + esc(s) + "</option>").join("") +
+      '<option value="__other">Other…</option>';
+    $("edit-title").textContent = p ? "Edit " + name(p) : "Add prospect";
+    form.dataset.id = p ? p.id : "";
+    form.dataset.updated = p ? p.updated : "";
+    form.first.value = p ? p.first : "";
+    form.last.value = p ? p.last || "" : "";
+    form.phone.value = p ? p.phone || "" : "";
+    form.careFor.value = p ? p.careFor || "" : "";
+    form.sourceSel.value = p ? p.source || "" : "";
+    form.start.value = p ? p.start : D.today;
+    form.sender.value = p ? p.sender || "" : D.myName;
+    form.notes.value = p ? p.notes || "" : "";
+    $("source-other-wrap").hidden = true;
+    $("day1-wrap").hidden = !!p;
+    $("edit-dlg").showModal();
+    form.first.focus();
+  }
+  $("source-sel").addEventListener("change", () => {
+    const other = $("source-sel").value === "__other";
+    $("source-other-wrap").hidden = !other;
+    if (other) form.sourceOther.focus();
+  });
+  $("add-btn").addEventListener("click", () => openEdit(null));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const source = form.sourceSel.value === "__other" ? form.sourceOther.value.trim() : form.sourceSel.value;
+    const inc = {
+      id: form.dataset.id, updated: form.dataset.updated,
+      first: form.first.value.trim(), last: form.last.value.trim(), phone: form.phone.value.trim(),
+      careFor: form.careFor.value.trim(), source: source, start: form.start.value,
+      sender: form.sender.value.trim(), notes: form.notes.value.trim()
+    };
+    if (!inc.first) { form.first.focus(); return; }
+    if (!inc.start) { form.start.focus(); return; }
+    const isNew = !inc.id;
+    $("save-btn").disabled = true;
+    try {
+      const res = await call("saveProspect", inc, isNew && form.day1Sent.checked);
+      if (res.conflict) {
+        replace(res.prospect); render(); $("edit-dlg").close();
+        toast("Someone else changed this prospect meanwhile. Here's the latest; make your change again.");
+        renderDetail(res.prospect); $("detail-dlg").showModal();
+        return;
+      }
+      replace(res.prospect); render(); $("edit-dlg").close();
+      const p = res.prospect;
+      if (!isNew) toast("Saved.");
+      else if (p.steps[0].emailed) toast(name(p) + " added. The Day 1 text was emailed to " + D.notify.join(" and ") + ".");
+      else toast(name(p) + " added.");
+    } catch (err) { showError(err); }
+    finally { $("save-btn").disabled = false; }
+  });
+
+  // Owner: turn on daily emails
+  $("emails-on-btn").addEventListener("click", async () => {
+    try { D.emailsOn = await call("setEmailsOn", true); render(); toast("Daily emails are on."); }
+    catch (err) { showError(err); }
+  });
+
+  // ---------- result of a "Mark as sent" button in an email ----------
+  function showFlash() {
+    let f = null;
+    try { f = JSON.parse($("flash-data").getAttribute("data-json") || "null"); } catch (e) { f = null; }
+    if (!f) return;
+    const box = $("flash");
+    box.hidden = false;
+    if (f.error) { box.className = "banner warn"; box.textContent = f.error; return; }
+    box.className = "banner " + (f.already ? "warn" : "good");
+    const msg = document.createElement("span");
+    msg.textContent = f.already
+      ? "The " + f.label + " text to " + f.name + " was already marked sent by " + who(f.by) + " (" + stamp(f.at) + "). Don't send it again."
+      : "✓ The " + f.label + " text to " + f.name + " is marked sent. Thanks!";
+    box.appendChild(msg);
+    if (!f.already) {
+      const sp = document.createElement("span"); sp.className = "spacer"; box.appendChild(sp);
+      const undo = document.createElement("button");
+      undo.type = "button"; undo.className = "btn small ghost"; undo.textContent = "Undo — I haven't sent it";
+      undo.addEventListener("click", async () => { await mark(f.id, f.step, false); box.hidden = true; });
+      box.appendChild(undo);
+    }
+  }
+
+  // ---------- start ----------
+  call("getData", true).then((data) => {
+    D = data;
+    $("loading").hidden = true;
+    $("app").hidden = false;
+    $("add-btn").hidden = false;
+    showFlash();
+    render();
+  }).catch(showError);
+})();
+</script>
+</body>
+</html>

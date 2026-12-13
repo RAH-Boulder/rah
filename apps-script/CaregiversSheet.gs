@@ -74,8 +74,10 @@ function dayDiff(a, b) { // b - a in days
 }
 const SIGN_OFF_NAME = "Shana";
 const TRAINING_LINK = "https://rah-boulder.github.io/rah/carer-training/";
+// First email (30 days before the due date).
 const TRAINING_SUBJECT = "Your Annual Caregiver Training is due {DUE DATE}";
-// {NAME} = first name, {DUE DATE} = e.g. January 11, 2027, [text](link) = a link.
+// {NAME} = first name, {DUE DATE} = e.g. January 11, 2027, {DAY} = e.g. Monday, January 11,
+// {THIS} = "this " when the due date is within the next 6 days, [text](link) = a link.
 const TRAINING_EMAIL = [
   "Dear {NAME},",
   "",
@@ -98,10 +100,34 @@ const TRAINING_EMAIL = [
   SIGN_OFF_NAME
 ].join("\n");
 
+// Every email after the first (once a week, and the day before).
+const REMINDER_SUBJECT = "REMINDER: Mandatory Right at Home Training Due {DAY}";
+const REMINDER_EMAIL = [
+  "Hello {NAME},",
+  "",
+  "We're reaching out because our records show you haven't yet completed your Annual Caregiver Training. Please complete it by {THIS}{DAY}, {YEAR}.",
+  "",
+  "This training is mandatory and required by state regulations to continue working at the company.",
+  "",
+  "[Please click here to complete your annual caregiver training](" + TRAINING_LINK + ")",
+  "",
+  "The training only takes 1.5 hours, and you'll be paid for it.",
+  "",
+  "It only takes 3 simple steps:",
+  "1. Watch the training video.",
+  "2. Pass the quiz with a score of 80% or higher.",
+  "3. Sign the online acknowledgement form.",
+  "",
+  "If you need help accessing or completing the training, please reach out—we're happy to help. Thank you for taking care of this and for the care you bring to our clients!",
+  "",
+  "Best,",
+  SIGN_OFF_NAME
+].join("\n");
+
 function onOpen() {
   SpreadsheetApp.getUi().createMenu("Caregivers")
     .addItem("Fill in emails from the Emails tab", "fillEmailsFromTab")
-    .addItem("Send me a test training email", "sendTestTrainingEmail")
+    .addItem("Send me test training emails", "sendTestTrainingEmail")
     .addSeparator()
     .addItem("Turn on daily training emails", "turnOnDailyEmails")
     .addItem("Turn off daily training emails", "turnOffDailyEmails")
@@ -128,7 +154,8 @@ function sendTrainingEmails() {
       if (!emailDueToday(c, today)) return;
       const email = String(c.email).trim();
       if (MailApp.getRemainingDailyQuota() < 1) return;
-      sendTrainingEmail(email, c.first, c.trainingDue);
+      const reminder = c.reminderFor === c.trainingDue && !!c.reminderOn; // not the first email
+      sendTrainingEmail(email, c.first, c.trainingDue, reminder, today);
       sheet.getRange(i + 2, col("Reminder sent for")).setNumberFormat("@").setValue(c.trainingDue);
       sheet.getRange(i + 2, col("Reminder sent on")).setNumberFormat("@").setValue(today);
       sent.push(c.first + " " + c.last);
@@ -139,16 +166,25 @@ function sendTrainingEmails() {
   }
 }
 
-function sendTrainingEmail(to, firstName, due) {
+function sendTrainingEmail(to, firstName, due, reminder, today) {
   const [y, m, d] = due.split("-").map(Number);
-  const dueText = Utilities.formatDate(new Date(y, m - 1, d, 12), "GMT", "MMMM d, yyyy");
-  const fill = function (t) { return t.replace(/\{NAME\}/g, String(firstName || "").trim()).replace(/\{DUE DATE\}/g, dueText); };
-  const text = fill(TRAINING_EMAIL);
+  const at = new Date(Date.UTC(y, m - 1, d, 12));
+  const left = today ? dayDiff(today, due) : 99;
+  const parts = {
+    NAME: String(firstName || "").trim(),
+    "DUE DATE": Utilities.formatDate(at, "GMT", "MMMM d, yyyy"),
+    DAY: Utilities.formatDate(at, "GMT", "EEEE, MMMM d"),
+    YEAR: String(y),
+    THIS: left >= 0 && left <= 6 ? "this " : ""
+  };
+  const fill = function (t) { return t.replace(/\{(NAME|DUE DATE|DAY|YEAR|THIS)\}/g, function (_, k) { return parts[k]; }); };
+  const subject = reminder ? REMINDER_SUBJECT : TRAINING_SUBJECT;
+  const text = fill(reminder ? REMINDER_EMAIL : TRAINING_EMAIL);
   const html = text.split("\n").map(function (line) {
     return htmlEsc(line).replace(/\[([^\]]+)\]\((https:[^)\s]+)\)/g, '<a href="$2">$1</a>');
   }).join("<br>");
   MailApp.sendEmail({
-    to: to, subject: fill(TRAINING_SUBJECT), name: SIGN_OFF_NAME,
+    to: to, subject: fill(subject), name: SIGN_OFF_NAME,
     body: text.replace(/\[([^\]]+)\]\((https:[^)\s]+)\)/g, "$1: $2"),
     htmlBody: '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5">' + html + "</div>"
   });
@@ -167,9 +203,11 @@ function sendTestTrainingEmail() {
     .filter(function (c) { return !c.removed && !c.inactive && c.first && /^\d{4}-\d{2}-\d{2}$/.test(c.trainingDue) && c.trainingDue >= today; })
     .sort(function (a, b) { return a.trainingDue < b.trainingDue ? -1 : 1; });
   const c = list[0] || { first: "Abigail", trainingDue: Utilities.formatDate(new Date(Date.now() + 30 * 864e5), tz, "yyyy-MM-dd") };
-  sendTrainingEmail(me, c.first, c.trainingDue);
-  SpreadsheetApp.getUi().alert("A test email was sent to " + me + ", written as if to " + c.first +
-    (c.last ? " " + c.last : "") + ". Caregivers each get it with their own first name and due date.");
+  sendTrainingEmail(me, c.first, c.trainingDue, false, today);
+  sendTrainingEmail(me, c.first, c.trainingDue, true, today);
+  SpreadsheetApp.getUi().alert("Two test emails were sent to " + me + ", written as if to " + c.first +
+    (c.last ? " " + c.last : "") + ": the first email, and the REMINDER that follows each week and the day before." +
+    " Caregivers each get them with their own first name and due date.");
 }
 
 function turnOnDailyEmails() {

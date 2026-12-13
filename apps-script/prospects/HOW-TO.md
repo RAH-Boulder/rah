@@ -121,10 +121,10 @@ In the Google Sheet, open the **Referral sources** tab and type it in a new row.
 - **No emails are coming**:
   1. Open the link and check the top of the page for a yellow bar ("Daily emails are off" or
      "A reminder email couldn't be sent"). It says what's wrong.
-  2. Scroll to **Reminder emails** at the bottom and click **Send a test email**. Check both
+  2. In the Google Sheet, click **Prospects → Send a test email to both addresses**. Check both
      inboxes, and the **Spam** folder.
-  3. "Sent from" must be **shana@seniorcareboulder.com**. If it's a different account, the script
-     was set up from the wrong Google account.
+  3. The script must be set up from **shana@seniorcareboulder.com**. If it was set up from a
+     different Google account, emails won't go out.
 - **"You do not have permission to call MailApp.sendEmail"**: Google wasn't given permission to
   send email (the "Send email as you" box wasn't ticked when you clicked Allow). To fix it:
   1. In Apps Script, paste this at the bottom of **Code.gs** and click **Save**:

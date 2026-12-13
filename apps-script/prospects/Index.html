@@ -200,13 +200,6 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
         </div>
         <p class="empty" id="all-empty" hidden>No prospects to show.</p>
       </section>
-
-      <section class="card" id="email-card">
-        <h2>Reminder emails</h2>
-        <dl class="info" id="email-info"></dl>
-        <div class="btn-row"><button type="button" class="btn small ghost" id="test-email-btn">Send a test email</button></div>
-        <p class="small muted">The test goes to everyone who gets the reminders, with a made-up prospect. If it doesn't arrive within a few minutes, check Spam.</p>
-      </section>
     </div>
   </main>
 
@@ -401,29 +394,10 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
 
   function renderEmail() {
     const e = D.email || {};
-    const rows = [
-      ["Sent to", (e.to && e.to.length) ? e.to.join(", ") : "Nobody (see the message above)"],
-      ["Sent from", e.runsAs || "—"],
-      ["Daily emails", D.emailsOn ? "On, every morning around 8 am" : "Off"],
-      ["Last email sent", e.lastSent ? stamp(e.lastSent) : "None yet"]
-    ];
-    $("email-info").innerHTML = rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("");
     const box = $("email-problem");
     box.hidden = !e.lastError;
     if (e.lastError) box.textContent = "⚠ A reminder email couldn't be sent (" + stamp(e.lastError.at) + "): " + e.lastError.msg;
   }
-  $("test-email-btn").addEventListener("click", async () => {
-    const btn = $("test-email-btn");
-    btn.disabled = true;
-    try {
-      const r = await call("sendTestEmail");
-      D.email = r.status; render();
-      toast("Test email sent to " + r.to.join(" and ") + ". Check both inboxes (and Spam).");
-    } catch (err) {
-      try { D = Object.assign(D, { email: (await call("getData", false)).email }); render(); } catch (e2) { /* ignore */ }
-      showError(err);
-    } finally { btn.disabled = false; }
-  });
 
   function byId(id) { return D.prospects.filter((p) => p.id === id)[0]; }
   function replace(p) {

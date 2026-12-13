@@ -131,7 +131,7 @@ td .stop-select, td .btn { min-height: 32px; }
 td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 10px 16px; border-radius: 10px; font-size: .9rem; z-index: 50; max-width: calc(100vw - 32px); display: flex; gap: 14px; align-items: center; }
 #toast button { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; }
-.care-hint { display: block; font-weight: 400; margin-top: 4px; }
+.care-hint { margin: -6px 0 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #error-box { background: var(--accent-soft); color: var(--accent); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
   </style>
@@ -206,9 +206,16 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
       <div class="field-grid">
         <label>Prospect first name <input type="text" name="first" required autocomplete="off"></label>
         <label>Prospect last name <input type="text" name="last" required autocomplete="off"></label>
-        <label>Who's the care for? <input type="text" name="careFor" list="carefor-options" autocomplete="off" placeholder="mom, yourself, your loved one">
-          <datalist id="carefor-options"><option value="mom"><option value="yourself"><option value="your loved one"></datalist>
-          <span class="small muted care-hint" id="carefor-hint"></span></label>
+        <div>
+          <label>Who's the care for?
+            <select name="careSel" id="care-sel">
+              <option value="">Choose…</option><option>mom</option><option>dad</option><option>yourself</option>
+              <option>your loved one</option><option value="__name">a name</option>
+            </select>
+          </label>
+          <label id="care-name-wrap" hidden>Their name <input type="text" name="careName" autocomplete="off" placeholder="e.g. Marilyn"></label>
+          <p class="small muted care-hint" id="carefor-hint"></p>
+        </div>
         <label>Referral source
           <select name="sourceSel" id="source-sel"></select>
         </label>
@@ -515,7 +522,12 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     form.dataset.updated = p ? p.updated : "";
     form.first.value = p ? p.first : "";
     form.last.value = p ? p.last || "" : "";
-    form.careFor.value = p ? p.careFor || "" : "";
+    // A saved answer that isn't one of the choices is a name.
+    const care = p ? p.careFor || "" : "";
+    const isChoice = care === "" || [...$("care-sel").options].some((o) => o.value === care);
+    form.careSel.value = isChoice ? care : "__name";
+    form.careName.value = isChoice ? "" : care;
+    $("care-name-wrap").hidden = isChoice;
     careHint();
     form.sourceSel.value = p ? p.source || "" : "";
     form.start.value = p ? p.start : D.today;
@@ -533,10 +545,17 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
   });
   // Shows how "Who's the care for?" reads in the texts, e.g. "…figuring out care for mom".
   function careHint() {
-    const v = form.careFor.value.trim();
+    const v = careFor();
     $("carefor-hint").textContent = "Reads in the text as: “…figuring out care for " + (v || "your loved one") + "”";
   }
-  form.careFor.addEventListener("input", careHint);
+  function careFor() { return form.careSel.value === "__name" ? form.careName.value.trim() : form.careSel.value; }
+  $("care-sel").addEventListener("change", () => {
+    const named = form.careSel.value === "__name";
+    $("care-name-wrap").hidden = !named;
+    if (named) form.careName.focus();
+    careHint();
+  });
+  form.careName.addEventListener("input", careHint);
   $("add-btn").addEventListener("click", () => openEdit(null));
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -544,10 +563,11 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     const inc = {
       id: form.dataset.id, updated: form.dataset.updated,
       first: form.first.value.trim(), last: form.last.value.trim(),
-      careFor: form.careFor.value.trim(), source: source, start: form.start.value,
+      careFor: careFor(), source: source, start: form.start.value,
       sender: form.sender.value.trim(), notes: form.notes.value.trim()
     };
     if (!inc.first) { form.first.focus(); return; }
+    if (form.careSel.value === "__name" && !inc.careFor) { form.careName.focus(); toast("Type their name, or choose another option."); return; }
     if (!inc.last) { form.last.focus(); return; }
     if (!inc.start) { form.start.focus(); return; }
     const isNew = !inc.id;

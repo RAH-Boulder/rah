@@ -80,7 +80,8 @@ Do this on a computer, signed in to **shana@seniorcareboulder.com**.
 2. Type the prospect's **first name** and **last name**. Under **Who's the care for?** choose mom, dad, yourself,
    your loved one, or **a name** (then type their name). Pick the **referral source**
    (choose "Other…" if it's not in the list).
-3. **First contact** is today unless you change it.
+3. **First contact (Day 1)** is always today, the day you add them. (To fix a wrong date later,
+   click the prospect's name, then **Edit details**.)
 4. If you've already texted them today, tick **I've already sent the Day 1 text**.
 5. Click **Save**. If you didn't tick the box, the Day 1 text is emailed right away.
 

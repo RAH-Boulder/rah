@@ -283,8 +283,8 @@ ready to copy, with a **Mark as sent** button. Files: `apps-script/prospects/Cod
 
 ## How it works
 
-- **Adding a prospect** (first and last name, who the care is for, referral source, first contact
-  date): the Day 1 text is emailed straight away, unless you tick "I've already sent the Day 1 text".
+- **Adding a prospect** (first and last name, who the care is for, referral source; the first
+  contact, Day 1, is always the day they're added): the Day 1 text is emailed straight away, unless you tick "I've already sent the Day 1 text".
 - **Every morning around 8 am** the script emails each text that has become due. Each text is
   emailed **once**.
 - **Mark as sent** in the email (or on the page) records who sent it and when. If the other person

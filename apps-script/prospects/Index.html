@@ -131,6 +131,8 @@ td .stop-select, td .btn { min-height: 32px; }
 td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 10px 16px; border-radius: 10px; font-size: .9rem; z-index: 50; max-width: calc(100vw - 32px); display: flex; gap: 14px; align-items: center; }
 #toast button { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; }
+.label-like { display: block; font-weight: 600; font-size: .875rem; }
+.today-box { margin: 4px 0 12px; min-height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: 10px; background: var(--bg); font-weight: 600; }
 .care-hint { margin: -6px 0 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #error-box { background: var(--accent-soft); color: var(--accent); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
@@ -229,7 +231,8 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
           <select name="sourceSel" id="source-sel"></select>
         </label>
         <label id="source-other-wrap" hidden>Other referral source <input type="text" name="sourceOther" autocomplete="off"></label>
-        <label>First contact (Day 1) <input type="date" name="start" required></label>
+        <label id="start-wrap">First contact (Day 1) <input type="date" name="start"></label>
+        <div id="start-today"><span class="label-like">First contact (Day 1)</span><p class="today-box" id="start-today-text"></p></div>
         <label>Sender's first name <input type="text" name="sender" autocomplete="off"></label>
       </div>
       <label>Notes <textarea name="notes" rows="2"></textarea></label>
@@ -280,6 +283,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function parse(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; }
   function addDays(s, n) { const d = parse(s); if (!d) return ""; d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function todayHere() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function nice(s) { const d = parse(s); return d ? DAYS[d.getUTCDay()] + " " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate() : "—"; }
   function daysBetween(a, b) { return Math.round((parse(b) - parse(a)) / 86400000); }
   function stamp(iso) {
@@ -566,7 +570,11 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     $("care-name-wrap").hidden = isChoice;
     careHint();
     form.sourceSel.value = p ? p.source || "" : "";
+    // New prospects: Day 1 is always today (the script sets it). The date can be changed later in Edit details.
     form.start.value = p ? p.start : D.today;
+    $("start-wrap").hidden = !p;
+    $("start-today").hidden = !!p;
+    $("start-today-text").textContent = "Today, " + nice(todayHere());
     form.sender.value = p ? p.sender || "" : D.myName;
     form.notes.value = p ? p.notes || "" : "";
     $("source-other-wrap").hidden = true;
@@ -605,8 +613,8 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     if (!inc.first) { form.first.focus(); return; }
     if (form.careSel.value === "__name" && !inc.careFor) { form.careName.focus(); toast("Type their name, or choose another option."); return; }
     if (!inc.last) { form.last.focus(); return; }
-    if (!inc.start) { form.start.focus(); return; }
     const isNew = !inc.id;
+    if (!isNew && !inc.start) { form.start.focus(); return; }
     $("save-btn").disabled = true;
     try {
       const res = await call("saveProspect", inc, isNew && form.day1Sent.checked);

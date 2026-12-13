@@ -449,7 +449,7 @@
   // and sends everything back.
   const syncUrl = () => CONFIG.sheetUrl || state.settings.syncUrl || "";
   const syncOn = () => !!(syncUrl() && state.settings.syncKey);
-  let syncTimer = null, syncing = false, syncAgain = false, syncError = "";
+  let syncTimer = null, syncing = false, syncAgain = false, syncError = "", connecting = false;
 
   function scheduleSync(delay) {
     if (!syncOn()) return;
@@ -493,12 +493,19 @@
     if (!navigator.onLine) { syncError = "offline"; setSyncPill("bad"); renderSyncCard(); return; }
     syncing = true; setSyncPill("syncing");
     try {
-      const res = await fetch(syncUrl(), {
-        method: "POST", redirect: "follow",
-        headers: { "Content-Type": "text/plain;charset=utf-8" }, // plain text avoids a CORS preflight Apps Script can't answer
-        body: JSON.stringify(payload())
-      });
-      const j = await res.json();
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 45000);
+      let raw;
+      try {
+        const res = await fetch(syncUrl(), {
+          method: "POST", redirect: "follow", signal: ctrl.signal,
+          headers: { "Content-Type": "text/plain;charset=utf-8" }, // plain text avoids a CORS preflight Apps Script can't answer
+          body: JSON.stringify(payload())
+        });
+        raw = await res.text();
+      } finally { clearTimeout(timer); }
+      let j;
+      try { j = JSON.parse(raw); }
+      catch (err) { j = { ok: false, error: /authori[sz]/i.test(raw) ? "auth" : "not json" }; }
       if (!j.ok) {
         if (j.error === "passcode") { delete state.settings.syncKey; save(); toast("The Google Sheet passcode is wrong. Enter it again at the bottom of the page."); }
         syncError = j.error || "error";
@@ -512,7 +519,7 @@
       if (!document.querySelector("dialog[open]")) renderAll();
       setSyncPill("ok");
     } catch (e) {
-      syncError = "network"; setSyncPill("bad");
+      syncError = e && e.name === "AbortError" ? "timeout" : "network"; setSyncPill("bad");
       if (manual) toast("Couldn't reach the Google Sheet. Changes are saved here and will sync later.");
     } finally {
       syncing = false;
@@ -534,13 +541,23 @@
     $("#sync-connected").hidden = !on;
     $("#sync-url-wrap").hidden = !!CONFIG.sheetUrl;
     let msg;
-    if (!on) msg = syncError === "passcode" ? "Wrong passcode — try again." : "Not connected. The caregiver list is only saved in this browser.";
+    const end = (syncUrl().match(/(.{8})\/exec$/) || [])[1] || "";
+    let bad = true;
+    if (connecting) { msg = "Checking the passcode with the Google Sheet… (this can take up to 10 seconds)"; bad = false; }
+    else if (!on && syncError === "passcode") msg = `That passcode doesn't match. The website uses the Google Sheet whose script address ends in "…${end}/exec". Copy the passcode from that sheet: Extensions → Apps Script → Project Settings (gear) → Script properties → PASSCODE.`;
+    else if (!on) { msg = "Not connected. Enter the passcode and click Connect."; bad = false; }
+    else if (syncError === "auth") msg = "Google needs you to allow the sheet's script again. In the Google Sheet, click Caregivers → Send me test training emails and click Allow, then click Sync now here.";
+    else if (syncError === "not json") msg = `The Google Sheet answered with something unexpected. In Apps Script, check Deploy → Manage deployments: it must be a Web app, Execute as: Me, Who has access: Anyone, and its address must end in "…${end}/exec".`;
+    else if (syncError === "timeout") msg = "The Google Sheet didn't answer within 45 seconds. Wait a minute and click Sync now.";
     else if (syncError === "network" || syncError === "offline") msg = "Couldn't reach the sheet. Changes are saved here and will sync when you're back online.";
     else if (syncError === "locked") msg = "The sheet's script is an old version. Update it (see the setup steps) and click Sync now.";
     else if (syncError === "not set up") msg = "The sheet's script has no PASSCODE set yet. See the setup steps.";
     else if (syncError) msg = "The sheet reported a problem: " + syncError;
-    else msg = state.settings.lastSync ? `Connected. Last synced ${new Date(state.settings.lastSync).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "Connected.";
+    else { bad = false; msg = state.settings.lastSync ? `Connected. Last synced ${new Date(state.settings.lastSync).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "Connected."; }
     $("#sync-status").textContent = msg;
+    $("#sync-status").classList.toggle("warn-note", bad);
+    $("#sync-form button[type=submit]").disabled = connecting;
+    $("#sync-form button[type=submit]").textContent = connecting ? "Checking…" : "Connect";
     $("#sync-card").classList.toggle("warn-card", !on);
   }
   $("#sync-form").addEventListener("submit", e => {
@@ -551,10 +568,12 @@
       state.settings.syncUrl = url;
     }
     if (!key) return;
-    state.settings.syncKey = key; syncError = "";
+    state.settings.syncKey = key.replace(/^\s+|\s+$/g, ""); syncError = "";
     $("#sync-key").value = "";
-    save(); renderSyncCard();
-    syncNow(true);
+    save();
+    connecting = true; renderSyncCard();
+    syncing = false; // a stuck earlier attempt must not block this one
+    syncNow(true).finally(() => { connecting = false; renderSyncCard(); });
   });
   $("#sync-now-btn").addEventListener("click", () => syncNow(true));
   $("#sync-off-btn").addEventListener("click", () => {

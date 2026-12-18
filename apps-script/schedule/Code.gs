@@ -5,7 +5,9 @@
  * client, caregiver, pay rate and bill rate, and billing totals by client.
  *
  * Only people signed in with a Google account in ALLOWED_DOMAIN can open it: anyone else
- * (or anyone not signed in) is turned away. The schedule is kept in the "Shifts" tab of the Google Sheet this script
+ * (or anyone not signed in) is turned away. Only ADMIN_EMAILS see pay rates, bill rates and
+ * amounts, and only they can load a new export: for everyone else those columns are removed
+ * here, before the data is sent to their browser. The schedule is kept in the "Shifts" tab of the Google Sheet this script
  * is attached to; loading a new export on the page replaces it. Nothing leaves your Google
  * Workspace.
  *
@@ -16,6 +18,13 @@
 
 // Anyone signed in with an email at this domain can open the page.
 const ALLOWED_DOMAIN = "seniorcareboulder.com";
+
+// The only accounts that see billing and caregiver pay, and can load a new export (lower case).
+const ADMIN_EMAILS = ["shana@seniorcareboulder.com"];
+
+// Columns only admins get: rates, amounts and payer.
+const MONEY_COLUMNS = ["BILL_RATE_AMOUNT", "BILL_AMOUNT", "PAY_RATE_AMOUNT", "PAYER_NAME", "PAYER_TYPE_NAME",
+  "BILL_RATE_TYPE", "PAY_RATE_TYPE"];
 
 const SHIFTS_TAB = "Shifts";
 const MAX_ROWS = 50000;
@@ -40,11 +49,15 @@ function doGet() {
 
 // ---------- Called by the page ----------
 
-/** The saved schedule: { fileName, savedAt, rows } (rows[0] is the header row), or null. */
+/**
+ * The saved schedule: { isAdmin, fileName, savedAt, rows } (rows[0] is the header row; rows is
+ * null when nothing is saved yet). Non-admins get the rows without the MONEY_COLUMNS.
+ */
 function getSchedule() {
   requireAllowed_();
+  const isAdmin = isAdmin_();
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHIFTS_TAB);
-  if (!sh || sh.getLastRow() < 2) return null;
+  if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, rows: null };
   const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
   // Dates typed or imported into the sheet come back as the wall-clock time that was in the
@@ -55,13 +68,20 @@ function getSchedule() {
       return v === "" ? null : v;
     });
   });
+  if (!isAdmin) {
+    const keep = rows[0].map(function (h, i) {
+      return MONEY_COLUMNS.indexOf(String(h || "").trim().toUpperCase()) < 0 ? i : -1;
+    }).filter(function (i) { return i >= 0; });
+    for (let r = 0; r < rows.length; r++) rows[r] = keep.map(function (i) { return rows[r][i]; });
+  }
   const props = PropertiesService.getScriptProperties();
-  return { fileName: props.getProperty("fileName") || SHIFTS_TAB + " tab", savedAt: props.getProperty("savedAt") || "", rows: rows };
+  return { isAdmin: isAdmin, fileName: props.getProperty("fileName") || SHIFTS_TAB + " tab", savedAt: props.getProperty("savedAt") || "", rows: rows };
 }
 
 /** Replaces the Shifts tab with a newly loaded export. */
 function saveSchedule(fileName, rows) {
   requireAllowed_();
+  if (!isAdmin_()) throw new Error("Only " + ADMIN_EMAILS.join(", ") + " can load a new export.");
   if (!Array.isArray(rows) || rows.length < 2) throw new Error("The file has no rows.");
   if (rows.length > MAX_ROWS) throw new Error("The file is too big (over " + MAX_ROWS + " rows).");
   const head = rows[0].map(function (c) { return String(c == null ? "" : c).trim().toUpperCase(); });
@@ -102,6 +122,9 @@ function currentEmail_() {
 }
 function allowed_(email) {
   return /^[^@\s]+@[^@\s]+$/.test(email) && email.split("@")[1] === ALLOWED_DOMAIN;
+}
+function isAdmin_() {
+  return ADMIN_EMAILS.indexOf(currentEmail_()) >= 0;
 }
 function requireAllowed_() {
   if (!allowed_(currentEmail_())) throw new Error("No access.");

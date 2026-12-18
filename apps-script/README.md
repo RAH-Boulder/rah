@@ -284,7 +284,14 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
 - Only people **signed in with a seniorcareboulder.com Google account** can open it (set by
   the deployment, and checked again by the script: `ALLOWED_DOMAIN` at the top of Code.gs).
   Anyone else sees "You don't have access", or can't open it at all.
-- The schedule is kept in the sheet's **Shifts** tab. Anyone with access can click **Load new
+- **Only shana@seniorcareboulder.com** (`ADMIN_EMAILS` in Code.gs) sees pay rates, bill
+  rates, amounts, payer and the Billing/Pay tables. Everyone else sees times, clients,
+  caregivers, services and hours only: the script removes the money columns before the
+  data reaches their browser.
+- Weekend rates apply only to hours on Saturday and Sunday (Mountain Time): a shift crossing
+  midnight is split, and for Personal and Homemaker each part gets the regular or weekend
+  rate by its day (pay +$2/hr, bill +$3/hr; settings at the top of the page's script).
+- The schedule is kept in the sheet's **Shifts** tab. Only the admin can click **Load new
   export** and pick the latest WellSky .xlsx (or .csv): it replaces what's saved, and
   everyone sees the new one when they open or reload the page. A file without the WellSky
   columns is refused and the saved schedule is kept.

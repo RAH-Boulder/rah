@@ -190,7 +190,7 @@ table.grid { width: 100%; border-collapse: collapse; font-size: .875rem; }
         <p class="small muted sub" id="file-info">All times in Mountain Time</p>
       </div>
       <div class="top-actions">
-        <label class="btn ghost small file-btn" id="file-label">Load new export
+        <label class="btn ghost small file-btn" id="file-label" hidden>Load new export
           <input type="file" id="file-input" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
         </label>
       </div>
@@ -219,15 +219,16 @@ table.grid { width: 100%; border-collapse: collapse; font-size: .875rem; }
     <section class="card drop" id="start">
       <h2 id="start-title">Loading the schedule…</h2>
       <div id="start-empty" hidden>
-        <p>No schedule has been loaded yet. Click <b>Load new export</b> above, or drag the WellSky <b>.xlsx</b> (or .csv) export onto this box.</p>
-        <p class="small muted">It's saved to the private Google Sheet, so everyone at seniorcareboulder.com sees it next time.</p>
+        <p class="admin-only" hidden>No schedule has been loaded yet. Click <b>Load new export</b> above, or drag the WellSky <b>.xlsx</b> (or .csv) export onto this box.</p>
+        <p class="small muted admin-only" hidden>It's saved to the private Google Sheet, so everyone at seniorcareboulder.com sees the schedule next time (without pay or billing).</p>
+        <p class="staff-only">No schedule has been loaded yet. Check back later.</p>
       </div>
     </section>
 
     <div id="content" hidden>
       <section id="week-view"></section>
       <section id="day-view" hidden></section>
-      <section class="card" id="billing-card">
+      <section class="card admin-only" id="billing-card" hidden>
         <div class="card-head">
           <h2>Billing by client</h2>
           <button type="button" class="btn ghost small" id="billing-csv">Download CSV</button>
@@ -235,7 +236,7 @@ table.grid { width: 100%; border-collapse: collapse; font-size: .875rem; }
         <p class="small muted" id="billing-sub"></p>
         <div class="table-wrap"><table class="grid" id="billing-table"></table></div>
       </section>
-      <section class="card" id="pay-card">
+      <section class="card admin-only" id="pay-card" hidden>
         <div class="card-head">
           <h2>Pay by caregiver</h2>
           <button type="button" class="btn ghost small" id="pay-csv">Download CSV</button>
@@ -434,7 +435,14 @@ window.SCHEDULE_CONFIG = {
   var DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-  var state = { shifts: [], fileName: "", view: "week", day: null, search: "", showInternal: true };
+  // isAdmin: set by the Google Sheet script. Only admins see pay, billing and amounts (for
+  // everyone else the script leaves those columns out of the data altogether).
+  var state = { shifts: [], fileName: "", view: "week", day: null, search: "", showInternal: true, isAdmin: false };
+  function setAdmin(isAdmin) {
+    state.isAdmin = !!isAdmin;
+    document.querySelectorAll(".admin-only, #file-label").forEach(function (el) { el.hidden = !state.isAdmin; });
+    document.querySelectorAll(".staff-only").forEach(function (el) { el.hidden = state.isAdmin; });
+  }
 
   // ---------- small helpers ----------
   function $(id) { return document.getElementById(id); }
@@ -558,6 +566,7 @@ window.SCHEDULE_CONFIG = {
       var name = sh[k + "Name"], rate = sh[k + "Rate"], type = sh[k + "Type"];
       var baseName = weekendService(name);
       var amt;
+      if (baseName) sh[k + "Name"] = isWeekend ? baseName + " - Weekend" : baseName;
       if (baseName && rate != null && /hour/i.test(type)) {
         var wasWeekend = /weekend\s*$/i.test(name);
         var regular = wasWeekend ? rate - extra : rate;
@@ -681,8 +690,7 @@ window.SCHEDULE_CONFIG = {
     $("week-view").hidden = state.view !== "week";
     $("day-view").hidden = state.view !== "day";
     if (state.view === "week") renderWeek(r[0]); else renderDay(list);
-    renderBilling(list);
-    renderPay(list);
+    if (state.isAdmin) { renderBilling(list); renderPay(list); }
     renderNotes(list);
   }
 
@@ -697,7 +705,7 @@ window.SCHEDULE_CONFIG = {
         onclick: (function (k) { return function () { state.view = "day"; state.day = k; render(); window.scrollTo(0, 0); }; })(key)
       },
         h("span", { class: "dh-name", text: prettyDay(key) }),
-        h("span", { class: "dh-sum", text: t.n ? t.n + " shift" + (t.n === 1 ? "" : "s") + " · " + hrs(t.hours) + " h · " + money(t.bill) : "No shifts" })
+        h("span", { class: "dh-sum", text: t.n ? t.n + " shift" + (t.n === 1 ? "" : "s") + " · " + hrs(t.hours) + " h" + (state.isAdmin ? " · " + money(t.bill) : "") : "No shifts" })
       ));
       list.forEach(function (s) { col.append(shiftCard(s)); });
       grid.append(col);
@@ -718,7 +726,7 @@ window.SCHEDULE_CONFIG = {
       h("div", { class: "sh-cg", text: s.caregiver }),
       h("div", { class: "sh-meta" },
         h("span", { text: serviceName(s) + (s.hours != null ? " · " + hrs(s.hours) + " h" : "") })),
-      h("div", { class: "sh-rates" },
+      state.isAdmin && h("div", { class: "sh-rates" },
         h("span", { class: "pay", title: "Caregiver pay rate" + (s.payAdjusted ? ADJ_NOTE : ""), text: "Pay " + (rateLabel(s.payType, s.payRate) || "—") + (s.payAdjusted ? " *" : "") }),
         h("span", { class: "bill", title: "Client bill rate" + (s.billAdjusted ? ADJ_NOTE : ""), text: "Bill " + (rateLabel(s.billType, s.billRate) || "—") + (s.billAdjusted ? " *" : "") }))
     );
@@ -736,29 +744,31 @@ window.SCHEDULE_CONFIG = {
     }
     card.append(timeline(list));
     var t = totals(list);
+    var A = state.isAdmin;
+    var heads = ["Time", "Client", "Caregiver", "Service"].concat(A ? ["Payer"] : [], ["Hours"], A ? ["Pay rate", "Pay", "Bill rate", "Bill"] : []);
+    var numFrom = A ? 5 : 4;
     var table = h("table", { class: "grid" },
-      h("thead", null, h("tr", null,
-        ["Time", "Client", "Caregiver", "Service", "Payer", "Hours", "Pay rate", "Pay", "Bill rate", "Bill"].map(function (c, i) {
-          return h("th", { class: i >= 5 ? "num" : null, text: c });
-        }))),
+      h("thead", null, h("tr", null, heads.map(function (c, i) {
+        return h("th", { class: i >= numFrom ? "num" : null, text: c });
+      }))),
       h("tbody", null, list.map(function (s) {
         return h("tr", { class: (s.internal ? "internal" : "") + (s.end == null ? " open" : "") },
           h("td", { class: "nowrap", text: timeRange(s) }),
           h("td", { class: "strong", text: s.client }),
           h("td", { text: s.caregiver }),
           h("td", { text: serviceName(s) }),
-          h("td", { text: s.payer }),
+          A && h("td", { text: s.payer }),
           h("td", { class: "num", text: hrs(s.hours) }),
-          h("td", { class: "num", title: s.payAdjusted ? ADJ_NOTE.slice(2) : null, text: rateLabel(s.payType, s.payRate) + (s.payAdjusted ? " *" : "") }),
-          h("td", { class: "num", text: money(s.payAmt) }),
-          h("td", { class: "num", title: s.billAdjusted ? ADJ_NOTE.slice(2) : null, text: rateLabel(s.billType, s.billRate) + (s.billAdjusted ? " *" : "") }),
-          h("td", { class: "num", text: money(s.billAmt) }));
+          A && h("td", { class: "num", title: s.payAdjusted ? ADJ_NOTE.slice(2) : null, text: rateLabel(s.payType, s.payRate) + (s.payAdjusted ? " *" : "") }),
+          A && h("td", { class: "num", text: money(s.payAmt) }),
+          A && h("td", { class: "num", title: s.billAdjusted ? ADJ_NOTE.slice(2) : null, text: rateLabel(s.billType, s.billRate) + (s.billAdjusted ? " *" : "") }),
+          A && h("td", { class: "num", text: money(s.billAmt) }));
       })),
       h("tfoot", null, h("tr", null,
-        h("td", { colspan: "5", text: "Total (" + t.n + " shifts)" }),
-        h("td", { class: "num", text: hrs(t.hours) }), h("td"),
-        h("td", { class: "num", text: money(t.pay) }), h("td"),
-        h("td", { class: "num", text: money(t.bill) })))
+        h("td", { colspan: String(numFrom), text: "Total (" + t.n + " shifts)" }),
+        h("td", { class: "num", text: hrs(t.hours) }),
+        A && h("td"), A && h("td", { class: "num", text: money(t.pay) }),
+        A && h("td"), A && h("td", { class: "num", text: money(t.bill) })))
     );
     card.append(h("div", { class: "table-wrap" }, table));
     box.append(card);
@@ -891,11 +901,11 @@ window.SCHEDULE_CONFIG = {
   function renderNotes(list) {
     var open = list.filter(function (s) { return s.end == null; }).length;
     var parts = ["Clock-in/out times in the file are UTC and are shown here in Mountain Time (MST/MDT). A shift that crosses midnight is shown as two parts, one on each day.",
-      "Weekend rates (" + money(WEEKEND_PAY_EXTRA) + "/hr more pay, " + money(WEEKEND_BILL_EXTRA) + "/hr more billing) apply only to hours on Saturday and Sunday; every other hour is at the regular rate."];
+      state.isAdmin && "Weekend rates (" + money(WEEKEND_PAY_EXTRA) + "/hr more pay, " + money(WEEKEND_BILL_EXTRA) + "/hr more billing) apply only to hours on Saturday and Sunday; every other hour is at the regular rate."];
     var adj = list.filter(function (s) { return s.payAdjusted || s.billAdjusted; }).length;
-    if (adj) parts.push(adj + " shift" + (adj === 1 ? " has a rate" : "s have rates") + " changed from WellSky's for this (marked *).");
+    if (adj && state.isAdmin) parts.push(adj + " shift" + (adj === 1 ? " has a rate" : "s have rates") + " changed from WellSky's for this (marked *).");
     if (open) parts.push(open + " shift" + (open === 1 ? " has" : "s have") + " no clock-out yet (dashed outline); their hours and amounts may be missing.");
-    $("notes").textContent = parts.join(" ");
+    $("notes").textContent = parts.filter(Boolean).join(" ");
   }
 
   // ---------- CSV download ----------
@@ -982,6 +992,7 @@ window.SCHEDULE_CONFIG = {
   async function loadSaved() {
     try {
       var d = await call("getSchedule");
+      setAdmin(d && d.isAdmin);
       if (d && d.rows && d.rows.length > 1) {
         useRows(d.rows, d.fileName);
         setSavedInfo(d.savedAt);
@@ -1010,7 +1021,7 @@ window.SCHEDULE_CONFIG = {
   });
   document.addEventListener("drop", function (e) {
     var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) loadFile(f);
+    if (f && state.isAdmin) loadFile(f);
   });
 
   $("view-week").addEventListener("click", function () { state.view = "week"; render(); });

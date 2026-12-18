@@ -202,23 +202,17 @@ function deleteEdit(key) {
 
 /**
  * Clocks a caregiver in or out of one shift: { key, client, caregiver, start, end } (times as
- * UTC milliseconds), action "in", "out", "undo-in" or "undo-out" (undo: admins only), and the
- * clock time the person entered (UTC milliseconds; now if left out). The time it was entered is
- * kept too. Returns the full list of clock records.
+ * UTC milliseconds), action "in", "out", "undo-in" or "undo-out", and the clock time the person
+ * entered (UTC milliseconds; now if left out). Nothing is refused: clocking in or out again
+ * replaces that time. Who entered it and when are kept too. Returns the full list of clock records.
  */
 function clockShift(info, action, time) {
   requireAllowed_();
   if (!info || typeof info.key !== "string" || !info.key || info.key.length > 300) throw new Error("Missing shift.");
   if (["in", "out", "undo-in", "undo-out"].indexOf(action) < 0) throw new Error("Unknown action.");
-  if (action.indexOf("undo") === 0 && !isAdmin_()) throw new Error("Only " + ADMIN_EMAILS.join(", ") + " can undo a clock-in or clock-out.");
   const nowMs = Date.now();
   let at = time == null || time === "" ? nowMs : Number(time);
-  if (!isFinite(at)) throw new Error("Enter the time.");
-  if (at > nowMs + 5 * 60000) throw new Error("That time hasn't happened yet.");
-  const sStart = Number(info.start), sEnd = info.end == null || info.end === "" ? sStart : Number(info.end);
-  if (isFinite(sStart) && (at < sStart - 12 * 3600000 || at > (isFinite(sEnd) ? sEnd : sStart) + 12 * 3600000)) {
-    throw new Error("That time is more than 12 hours from the shift. Check the date.");
-  }
+  if (!isFinite(at)) at = nowMs;
   const iso = function (ms) { return ms == null || ms === "" || !isFinite(Number(ms)) ? "" : new Date(Number(ms)).toISOString(); };
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -236,17 +230,13 @@ function clockShift(info, action, time) {
     row[4] = iso(info.end) || row[4];
     const when = new Date(at).toISOString(), entered = new Date(nowMs).toISOString(), who = currentEmail_();
     if (action === "in") {
-      if (row[5]) throw new Error("Already clocked in.");
       row[5] = when; row[7] = who; row[9] = entered;
     } else if (action === "out") {
-      if (!row[5]) throw new Error("Clock in first.");
-      if (row[6]) throw new Error("Already clocked out.");
-      if (at <= Date.parse(row[5])) throw new Error("The clock-out time must be after the clock-in time.");
       row[6] = when; row[8] = who; row[10] = entered;
     } else if (action === "undo-out") {
       row[6] = ""; row[8] = ""; row[10] = "";
     } else {
-      row[5] = ""; row[6] = ""; row[7] = ""; row[8] = ""; row[9] = ""; row[10] = "";
+      row[5] = ""; row[7] = ""; row[9] = "";
     }
     if (!row[5] && !row[6]) {
       if (i >= 0) sh.deleteRow(i + 2);

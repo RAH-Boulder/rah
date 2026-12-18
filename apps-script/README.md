@@ -295,13 +295,18 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
 - **On-call pay:** every shift for **RAH On-Call** (`ON_CALL_CLIENTS`) pays **$40/hr**
   (`ON_CALL_PAY_RATE`) for its scheduled time, whoever is assigned to it, including changed and
   added shifts (WellSky lists these with 0 service hours; the page uses the scheduled time).
+- **Overtime:** caregivers get time and a half for hours past **12 in a row** (back-to-back
+  shifts, even for different clients, count as one stretch) and for hours past **40 in a
+  week** (Sunday–Saturday, Mountain Time). An hour is only counted once: hours already overtime
+  for the 12-hour rule don't count toward the 40. Overtime is the last hours worked. Shifts show
+  **OT 2 h**, the pay amount includes it, and **Pay by caregiver** lists it on its own
+  "– overtime" line at 1.5× the rate.
 - **Clock in / clock out:** anyone with access can click a shift and use **Clock in** and
   **Clock out**. The time box starts at the current time; type the actual time (and date) if
-  it was different. Each one goes in the sheet's **Clock** tab with who entered it and when
-  they entered it. Shifts show **In 8:58 AM · Out 1:02 PM**, **Late** when clock-in is more
+  it was different. Nothing is refused: clicking again changes the time, and anyone can undo.
+  Each one goes in the sheet's **Clock** tab with who entered it and when they entered it. Shifts show **In 8:58 AM · Out 1:02 PM**, **Late** when clock-in is more
   than 10 minutes after the start (`LATE_MINUTES`), and **Not clocked in** in red for shifts
-  that have started today without one. The day view has a **Clock in / out** column. Only the
-  admin can **Undo clock-in** / **Undo clock-out**. Pay and billing still use the scheduled
+  that have started today without one. The day view has a **Clock in / out** column. Pay and billing still use the scheduled
   times. The page checks for new clock-ins every 2 minutes.
 - **Changing a shift:** anyone with access can click a shift (week or day view) to change its
   date, start and end time (typed, e.g. 9am or 9:30pm; an end before the start is the next

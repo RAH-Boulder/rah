@@ -14,6 +14,8 @@
  * a new one. Changes are kept in
  * the "Edits" tab (with who and when), matched to the WellSky shift by client ID, original
  * caregiver and original clock-in time, so they stay in place when a newer export is loaded.
+ * Anyone with access can also clock a caregiver in and out of a shift; those times go in the
+ * "Clock" tab (with who clicked). Shifts for ON_CALL_CLIENTS pay ON_CALL_PAY_RATE per hour.
  * Nothing leaves your Google Workspace.
  *
  * Files in this Apps Script project: Code.gs (this file) and Index.html (the page).
@@ -31,7 +33,22 @@ const ADMIN_EMAILS = ["shana@seniorcareboulder.com"];
 const MONEY_COLUMNS = ["BILL_RATE_AMOUNT", "BILL_AMOUNT", "PAY_RATE_AMOUNT", "PAYER_NAME", "PAYER_TYPE_NAME",
   "BILL_RATE_TYPE", "PAY_RATE_TYPE"];
 
+// Pay and bill settings, sent only to admins.
+// ON_CALL_PAY_RATE: what a caregiver earns per scheduled hour on a shift for one of
+// ON_CALL_CLIENTS, whoever is assigned to it.
+const ON_CALL_CLIENTS = ["RAH On-Call"];
+const ON_CALL_PAY_RATE = 40;
+// Extra per hour for the hours that fall on Saturday or Sunday (Mountain Time).
+const WEEKEND_PAY_EXTRA = 2;
+const WEEKEND_BILL_EXTRA = 3;
+
+// A clock-in this many minutes after the scheduled start shows as "Late".
+const LATE_MINUTES = 10;
+
 const SHIFTS_TAB = "Shifts";
+const CLOCK_TAB = "Clock";
+const CLOCK_HEADERS = ["Key", "Client", "Caregiver", "Scheduled start", "Scheduled end", "Clock in", "Clock out",
+  "Clocked in by", "Clocked out by", "Clock in entered at", "Clock out entered at"];
 const EDITS_TAB = "Edits";
 const EDIT_HEADERS = ["Key", "Client", "Original caregiver", "Original start (UTC)", "Original end (UTC)",
   "New caregiver", "New start (UTC)", "New end (UTC)", "Edited by", "Edited at",
@@ -67,7 +84,8 @@ function getSchedule() {
   requireAllowed_();
   const isAdmin = isAdmin_();
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHIFTS_TAB);
-  if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, rows: null, edits: [] };
+  const settings = settings_(isAdmin);
+  if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, settings: settings, rows: null, edits: [], clocks: [] };
   const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
   // Dates typed or imported into the sheet come back as the wall-clock time that was in the
@@ -85,7 +103,19 @@ function getSchedule() {
     for (let r = 0; r < rows.length; r++) rows[r] = keep.map(function (i) { return rows[r][i]; });
   }
   const props = PropertiesService.getScriptProperties();
-  return { isAdmin: isAdmin, fileName: props.getProperty("fileName") || SHIFTS_TAB + " tab", savedAt: props.getProperty("savedAt") || "", rows: rows, edits: readEdits_() };
+  return { isAdmin: isAdmin, settings: settings, fileName: props.getProperty("fileName") || SHIFTS_TAB + " tab",
+    savedAt: props.getProperty("savedAt") || "", rows: rows, edits: readEdits_(), clocks: readClocks_() };
+}
+
+/** Rates go only to admins; everyone gets the on-call client names and the late limit. */
+function settings_(isAdmin) {
+  const s = { onCallClients: ON_CALL_CLIENTS, lateMinutes: LATE_MINUTES };
+  if (isAdmin) {
+    s.onCallPayRate = ON_CALL_PAY_RATE;
+    s.weekendPayExtra = WEEKEND_PAY_EXTRA;
+    s.weekendBillExtra = WEEKEND_BILL_EXTRA;
+  }
+  return s;
 }
 
 /** Replaces the Shifts tab with a newly loaded export. */
@@ -168,6 +198,99 @@ function deleteEdit(key) {
     if (i >= 0) sh.deleteRow(i + 2);
   });
   return readEdits_();
+}
+
+/**
+ * Clocks a caregiver in or out of one shift: { key, client, caregiver, start, end } (times as
+ * UTC milliseconds), action "in", "out", "undo-in" or "undo-out" (undo: admins only), and the
+ * clock time the person entered (UTC milliseconds; now if left out). The time it was entered is
+ * kept too. Returns the full list of clock records.
+ */
+function clockShift(info, action, time) {
+  requireAllowed_();
+  if (!info || typeof info.key !== "string" || !info.key || info.key.length > 300) throw new Error("Missing shift.");
+  if (["in", "out", "undo-in", "undo-out"].indexOf(action) < 0) throw new Error("Unknown action.");
+  if (action.indexOf("undo") === 0 && !isAdmin_()) throw new Error("Only " + ADMIN_EMAILS.join(", ") + " can undo a clock-in or clock-out.");
+  const nowMs = Date.now();
+  let at = time == null || time === "" ? nowMs : Number(time);
+  if (!isFinite(at)) throw new Error("Enter the time.");
+  if (at > nowMs + 5 * 60000) throw new Error("That time hasn't happened yet.");
+  const sStart = Number(info.start), sEnd = info.end == null || info.end === "" ? sStart : Number(info.end);
+  if (isFinite(sStart) && (at < sStart - 12 * 3600000 || at > (isFinite(sEnd) ? sEnd : sStart) + 12 * 3600000)) {
+    throw new Error("That time is more than 12 hours from the shift. Check the date.");
+  }
+  const iso = function (ms) { return ms == null || ms === "" || !isFinite(Number(ms)) ? "" : new Date(Number(ms)).toISOString(); };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = clockSheet_();
+    const n = sh.getLastRow() - 1;
+    const keys = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    const i = keys.indexOf(info.key);
+    const row = i >= 0 ? sh.getRange(i + 2, 1, 1, CLOCK_HEADERS.length).getValues()[0].map(String)
+      : CLOCK_HEADERS.map(function (h, j) { return j === 0 ? info.key : ""; });
+    while (row.length < CLOCK_HEADERS.length) row.push("");
+    row[1] = String(info.client || row[1] || "").slice(0, 120);
+    row[2] = String(info.caregiver || row[2] || "").slice(0, 120);
+    row[3] = iso(info.start) || row[3];
+    row[4] = iso(info.end) || row[4];
+    const when = new Date(at).toISOString(), entered = new Date(nowMs).toISOString(), who = currentEmail_();
+    if (action === "in") {
+      if (row[5]) throw new Error("Already clocked in.");
+      row[5] = when; row[7] = who; row[9] = entered;
+    } else if (action === "out") {
+      if (!row[5]) throw new Error("Clock in first.");
+      if (row[6]) throw new Error("Already clocked out.");
+      if (at <= Date.parse(row[5])) throw new Error("The clock-out time must be after the clock-in time.");
+      row[6] = when; row[8] = who; row[10] = entered;
+    } else if (action === "undo-out") {
+      row[6] = ""; row[8] = ""; row[10] = "";
+    } else {
+      row[5] = ""; row[6] = ""; row[7] = ""; row[8] = ""; row[9] = ""; row[10] = "";
+    }
+    if (!row[5] && !row[6]) {
+      if (i >= 0) sh.deleteRow(i + 2);
+    } else {
+      const range = i >= 0 ? sh.getRange(i + 2, 1, 1, CLOCK_HEADERS.length) : sh.getRange(sh.getLastRow() + 1, 1, 1, CLOCK_HEADERS.length);
+      range.setNumberFormat("@").setValues([row]);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return readClocks_();
+}
+
+/** Just the clock records, so the page can stay up to date. */
+function getClocks() {
+  requireAllowed_();
+  return readClocks_();
+}
+
+function clockSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(CLOCK_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(CLOCK_TAB);
+    sh.setFrozenRows(1);
+  }
+  // Keeps the header row up to date.
+  sh.getRange(1, 1, 1, CLOCK_HEADERS.length).setValues([CLOCK_HEADERS]).setFontWeight("bold");
+  return sh;
+}
+function readClocks_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CLOCK_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const ms = function (v) {
+    if (v instanceof Date) return v.getTime();
+    const t = Date.parse(String(v || ""));
+    return isNaN(t) ? null : t;
+  };
+  return sh.getRange(2, 1, sh.getLastRow() - 1, CLOCK_HEADERS.length).getValues()
+    .filter(function (r) { return r[0]; })
+    .map(function (r) {
+      return { key: String(r[0]), in: ms(r[5]), out: ms(r[6]), inBy: String(r[7]), outBy: String(r[8]),
+        inAt: ms(r[9]), outAt: ms(r[10]) };
+    });
 }
 
 function editsSheet_() {

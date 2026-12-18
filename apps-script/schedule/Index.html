@@ -197,6 +197,19 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
 .ed-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
 .spacer { flex: 1; }
 
+/* Clock in / out */
+.sh-clock { font-size: .72rem; font-weight: 600; margin-top: 3px; font-variant-numeric: tabular-nums; color: var(--good); }
+.sh-clock.late { color: var(--warn); }
+.sh-clock.missing { color: var(--accent); }
+.day-col .sh-clock { grid-column: 2 / 4; }
+.grid td.clock-ok { color: var(--good); font-weight: 600; }
+.grid td.clock-late { color: var(--warn); font-weight: 600; }
+.grid td.clock-missing { color: var(--accent); font-weight: 600; }
+.ed-clock { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.ed-clock .ed-btns { margin-top: 8px; }
+#ed-clock-status { font-weight: 600; font-variant-numeric: tabular-nums; }
+#ed-clock-status.late { color: var(--warn); }
+
 @media print {
   .top { position: static; }
   .toolbar .nav, .toolbar .filters, .top-actions, .card-head .btn { display: none; }
@@ -286,6 +299,21 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
       <h2 id="ed-title">Change shift</h2>
       <p class="ed-client" id="ed-client"></p>
       <p class="small muted" id="ed-original"></p>
+      <div class="ed-clock" id="ed-clock" hidden>
+        <div id="ed-clock-status"></div>
+        <div class="small muted" id="ed-clock-who"></div>
+        <div class="ed-row" id="clock-when">
+          <label>Date<input type="date" id="clock-date"></label>
+          <label><span id="clock-time-label">Clock-in time</span><input type="text" id="clock-time" inputmode="text" autocomplete="off" placeholder="e.g. 8:55am"></label>
+        </div>
+        <div class="ed-btns">
+          <button type="button" class="btn" id="clock-in">Clock in</button>
+          <button type="button" class="btn" id="clock-out">Clock out</button>
+          <button type="button" class="btn ghost admin-only" id="clock-undo-out" hidden>Undo clock-out</button>
+          <button type="button" class="btn ghost admin-only" id="clock-undo-in" hidden>Undo clock-in</button>
+        </div>
+        <p class="error" id="clock-error" role="alert" hidden></p>
+      </div>
       <div id="ed-client-fields">
         <div class="ed-row">
           <label>Client first name<input type="text" id="ed-cfirst" list="cfirst-list" autocomplete="off"></label>
@@ -340,10 +368,9 @@ window.SCHEDULE_CONFIG = {
   // in Mountain Time. A shift that crosses midnight is split at midnight.
   weekendDays: [0, 6],
   // Services that have a weekend rate ("Personal" and "Personal - Weekend", and so on).
-  weekendServices: ["Personal", "Homemaker"],
-  // How much more the weekend rate is than the regular rate, per hour.
-  weekendPayExtra: 2,
-  weekendBillExtra: 3
+  weekendServices: ["Personal", "Homemaker"]
+  // The weekend extra per hour, the on-call pay rate and the on-call client names are set in
+  // Code.gs, and the rates are only sent to admins.
 };
 
 // Reads the first worksheet of an .xlsx file (or a .csv file) into rows of cell values,
@@ -503,17 +530,30 @@ window.SCHEDULE_CONFIG = {
   var INTERNAL = (CFG.internalClients || []).map(function (s) { return s.toLowerCase(); });
   var WEEKEND_DAYS = CFG.weekendDays || [0, 6];
   var WEEKEND_SERVICES = (CFG.weekendServices || ["Personal", "Homemaker"]).map(function (s) { return s.toLowerCase(); });
-  var WEEKEND_PAY_EXTRA = CFG.weekendPayExtra == null ? 2 : CFG.weekendPayExtra;
-  var WEEKEND_BILL_EXTRA = CFG.weekendBillExtra == null ? 3 : CFG.weekendBillExtra;
+  // Set from Code.gs (applySettings). Rates are only sent to admins.
+  var WEEKEND_PAY_EXTRA = 0, WEEKEND_BILL_EXTRA = 0, ON_CALL_PAY_RATE = null, LATE_MINUTES = 10;
+  var ON_CALL = ["rah on-call"];
+  function applySettings(st) {
+    st = st || {};
+    WEEKEND_PAY_EXTRA = num(st.weekendPayExtra) || 0;
+    WEEKEND_BILL_EXTRA = num(st.weekendBillExtra) || 0;
+    ON_CALL_PAY_RATE = num(st.onCallPayRate);
+    if (num(st.lateMinutes) != null) LATE_MINUTES = num(st.lateMinutes);
+    if (Array.isArray(st.onCallClients)) ON_CALL = st.onCallClients.map(function (x) { return String(x).trim().toLowerCase(); });
+  }
   var DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
   // isAdmin: set by the Google Sheet script. Only admins see pay, billing and amounts (for
   // everyone else the script leaves those columns out of the data altogether).
-  var state = { shifts: [], rows: null, edits: {}, fileName: "", view: "week", day: null, search: "", showInternal: true, showDeleted: false, isAdmin: false };
+  var state = { shifts: [], rows: null, edits: {}, clocks: {}, fileName: "", view: "week", day: null, search: "", showInternal: true, showDeleted: false, isAdmin: false };
   function setEdits(list) {
     state.edits = {};
     (list || []).forEach(function (e) { if (e && e.key) state.edits[e.key] = e; });
+  }
+  function setClocks(list) {
+    state.clocks = {};
+    (list || []).forEach(function (c) { if (c && c.key) state.clocks[c.key] = c; });
   }
   function rebuild() {
     if (!state.rows) return;
@@ -803,8 +843,15 @@ window.SCHEDULE_CONFIG = {
           }
         }
       }
+      // On-call: a set hourly rate for the scheduled time, whoever is assigned (WellSky lists
+      // these with 0 service hours).
+      var onCall = ON_CALL.indexOf(client.toLowerCase()) >= 0;
+      if (onCall) {
+        if (end != null) hours = Math.round((end - start) / 36000) / 100;
+        payType = "hourly"; payName = "On-Call"; payRate = ON_CALL_PAY_RATE; payNote = "";
+      }
       var base = {
-        key: key, edit: edit || null, added: !!addedKey, deleted: !!(edit && edit.deleted),
+        key: key, onCall: onCall, edit: edit || null, added: !!addedKey, deleted: !!(edit && edit.deleted),
         clientFirst: str(get(row, "CLIENT_FIRST_NAME")), clientLast: str(get(row, "CLIENT_LAST_NAME")),
         service: weekendService(str(get(row, "BILL_RATE_NAME")) || payName) || str(get(row, "BILL_RATE_NAME")) || payName,
         origStart: origStart, origEnd: origEnd, origCaregiver: origCaregiver,
@@ -928,10 +975,31 @@ window.SCHEDULE_CONFIG = {
     return s.startLabel + " – " + s.endLabel + (s.endNextDay ? " (+1 day)" : "");
   }
 
+  // Clock-in status of a shift: { text, cls } or null.
+  function clockTime(ms, s) {
+    var l = local(ms);
+    return (l.day !== local(s.fullStart).day ? prettyDay(l.day) + " " : "") + timeLabel(l);
+  }
+  function clockStatus(s) {
+    if (s.deleted) return null;
+    var c = state.clocks[s.key];
+    if (c && c.in != null) {
+      var late = c.in - s.fullStart > LATE_MINUTES * 60000;
+      return { cls: late ? "late" : "ok", text: (late ? "Late · " : "") + "In " + clockTime(c.in, s) + (c.out != null ? " · Out " + clockTime(c.out, s) : "") };
+    }
+    var now = Date.now();
+    // Only for shifts going on now or that started today, not old ones.
+    if (now >= s.fullStart && (local(s.fullStart).day === todayKey() || (s.fullEnd != null && now < s.fullEnd))) {
+      return { cls: "missing", text: "Not clocked in" };
+    }
+    return null;
+  }
+
   function shiftCard(s) {
+    var cs = clockStatus(s);
     return h("div", {
       class: "shift" + (s.internal ? " internal" : "") + (s.end == null ? " open" : "") + (s.edit ? " edited" : "") + (s.deleted ? " deleted" : ""),
-      role: "button", tabindex: "0", title: "Click to change the time or caregiver",
+      role: "button", tabindex: "0", title: "Click to clock in or out, or to change the time or caregiver",
       onclick: function () { openEditor(s); },
       onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openEditor(s); } }
     },
@@ -940,6 +1008,7 @@ window.SCHEDULE_CONFIG = {
       h("div", { class: "sh-cg", text: s.caregiver }),
       h("div", { class: "sh-meta" },
         h("span", { text: serviceName(s) + (s.hours != null ? " · " + hrs(s.hours) + " h" : "") })),
+      cs && h("div", { class: "sh-clock " + cs.cls, text: cs.text }),
       state.isAdmin && h("div", { class: "sh-rates" },
         h("span", { class: "pay", title: "Caregiver pay rate" + (s.payAdjusted ? ADJ_NOTE : ""), text: "Pay " + (rateLabel(s.payType, s.payRate) || "—") + (s.payAdjusted ? " *" : "") }),
         h("span", { class: "bill", title: "Client bill rate" + (s.billAdjusted ? ADJ_NOTE : ""), text: "Bill " + (rateLabel(s.billType, s.billRate) || "—") + (s.billAdjusted ? " *" : "") }))
@@ -959,22 +1028,24 @@ window.SCHEDULE_CONFIG = {
     card.append(timeline(list));
     var t = totals(list);
     var A = state.isAdmin;
-    var heads = ["Time", "Client", "Caregiver", "Service"].concat(A ? ["Payer"] : [], ["Hours"], A ? ["Pay rate", "Pay", "Bill rate", "Bill"] : []);
-    var numFrom = A ? 5 : 4;
+    var heads = ["Time", "Client", "Caregiver", "Clock in / out", "Service"].concat(A ? ["Payer"] : [], ["Hours"], A ? ["Pay rate", "Pay", "Bill rate", "Bill"] : []);
+    var numFrom = A ? 6 : 5;
     var table = h("table", { class: "grid" },
       h("thead", null, h("tr", null, heads.map(function (c, i) {
         return h("th", { class: i >= numFrom ? "num" : null, text: c });
       }))),
       h("tbody", null, list.map(function (s) {
+        var cs = clockStatus(s);
         return h("tr", {
           class: "clickable" + (s.deleted ? " deleted" : "") + (s.internal ? " internal" : "") + (s.end == null ? " open" : ""),
-          tabindex: "0", title: "Click to change the time or caregiver",
+          tabindex: "0", title: "Click to clock in or out, or to change the time or caregiver",
           onclick: function () { openEditor(s); },
           onkeydown: function (e) { if (e.key === "Enter") openEditor(s); }
         },
           h("td", { class: "nowrap" }, timeRange(s), tagFor(s)),
           h("td", { class: "strong", text: s.client }),
           h("td", { text: s.caregiver }),
+          h("td", { class: cs ? "nowrap clock-" + cs.cls : null, text: cs ? cs.text : "" }),
           h("td", { text: serviceName(s) }),
           A && h("td", { text: s.payer }),
           h("td", { class: "num", text: hrs(s.hours) }),
@@ -1232,6 +1303,7 @@ window.SCHEDULE_CONFIG = {
       setVal("ed-first", s.cgFirst); setVal("ed-last", s.cgLast);
       setVal("ed-cfirst", s.clientFirst); setVal("ed-clast", s.clientLast);
     }
+    showClock();
     $("ed-original").textContent = !adding && !s.added ? "WellSky: " + fullRange(s.origStart, s.origEnd) + ", " + s.origCaregiver : "";
     var e = s && s.edit;
     $("ed-who").textContent = e ? (s.deleted ? "Deleted" : s.added ? "Added" : "Changed") + " by " + e.by +
@@ -1281,6 +1353,78 @@ window.SCHEDULE_CONFIG = {
     var k = Object.keys(lasts);
     if (k.length === 1) $("ed-last").value = k[0];
   }
+  // ---------- clock in / out ----------
+  function showClock() {
+    var s = editing, box = $("ed-clock");
+    $("clock-error").hidden = true;
+    box.hidden = !s || s.deleted;
+    if (box.hidden) return;
+    var c = state.clocks[s.key] || {};
+    var cs = clockStatus(s);
+    var st = $("ed-clock-status");
+    st.className = cs && cs.cls === "late" ? "late" : "";
+    st.textContent = c.in != null ? cs.text : "Not clocked in yet";
+    var fmt = function (ms) { return new Date(ms).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" }); };
+    var typed = function (t, at) { return at != null && Math.abs(at - t) > 5 * 60000 ? " (entered " + fmt(at) + ")" : ""; };
+    $("ed-clock-who").textContent = [c.in != null ? "Clock-in " + fmt(c.in) + " by " + c.inBy + typed(c.in, c.inAt) + "." : "",
+      c.out != null ? "Clock-out " + fmt(c.out) + " by " + c.outBy + typed(c.out, c.outAt) + "." : ""].filter(Boolean).join(" ");
+    $("clock-in").hidden = c.in != null;
+    $("clock-out").hidden = c.in == null || c.out != null;
+    // The time box starts at now; the person can type the actual time instead.
+    var open = c.in == null || c.out == null;
+    $("clock-when").hidden = !open;
+    if (open) {
+      var n = local(Date.now());
+      $("clock-date").value = n.day;
+      $("clock-time").value = timeText(n.hour * 60 + n.minute);
+      $("clock-time-label").textContent = c.in == null ? "Clock-in time" : "Clock-out time";
+    }
+    $("clock-undo-out").hidden = !state.isAdmin || c.out == null;
+    $("clock-undo-in").hidden = !state.isAdmin || c.in == null;
+  }
+  function clockError(msg) { var el = $("clock-error"); el.textContent = msg; el.hidden = !msg; }
+  async function clock(action) {
+    var s = editing;
+    if (!s) return;
+    var time = null;
+    if (action === "in" || action === "out") {
+      var day = $("clock-date").value, m = parseTime($("clock-time").value);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return clockError("Enter the date.");
+      if (m == null) return clockError($("clock-time").value.trim() ? "Time not understood. Try 8:55am or 20:55." : "Enter the time.");
+      time = atTime(day, m);
+      if (time > Date.now() + 5 * 60000) return clockError("That time hasn't happened yet. Check the date and time.");
+      var c = state.clocks[s.key];
+      if (action === "out" && c && c.in != null && time <= c.in) return clockError("The clock-out time must be after the clock-in time (" + clockTime(c.in, s) + ").");
+    }
+    var btns = document.querySelectorAll("#editor button");
+    btns.forEach(function (b) { b.disabled = true; });
+    try {
+      setClocks(await call("clockShift", { key: s.key, client: s.client, caregiver: s.caregiver, start: s.fullStart, end: s.fullEnd }, action, time));
+      render();
+      showClock();
+    } catch (err) {
+      clockError("Couldn't save: " + errText(err));
+    } finally {
+      btns.forEach(function (b) { b.disabled = false; });
+    }
+  }
+  $("clock-in").addEventListener("click", function () { clock("in"); });
+  $("clock-out").addEventListener("click", function () { clock("out"); });
+  $("clock-undo-out").addEventListener("click", function () { clock("undo-out"); });
+  $("clock-undo-in").addEventListener("click", function () { clock("undo-in"); });
+  $("clock-time").addEventListener("blur", function () { var m = parseTime($("clock-time").value); if (m != null) $("clock-time").value = timeText(m); });
+  // Enter in the time box clocks in or out (not save the shift).
+  $("clock-time").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    clock($("clock-in").hidden ? "out" : "in");
+  });
+  // Picks up clock-ins from other people, and updates "Not clocked in", every 2 minutes.
+  setInterval(async function () {
+    if (document.hidden || !state.shifts.length || $("editor").open) return;
+    try { setClocks(await call("getClocks")); render(); } catch (err) { /* try again next time */ }
+  }, 120000);
+
   function edError(msg) { var el = $("ed-error"); el.textContent = msg; el.hidden = !msg; }
   async function saveEditor(e) {
     e.preventDefault();
@@ -1653,7 +1797,9 @@ window.SCHEDULE_CONFIG = {
     try {
       var d = await call("getSchedule");
       setAdmin(d && d.isAdmin);
+      applySettings(d && d.settings);
       setEdits(d && d.edits);
+      setClocks(d && d.clocks);
       if (d && d.rows && d.rows.length > 1) {
         useRows(d.rows, d.fileName);
         setSavedInfo(d.savedAt);

@@ -290,7 +290,19 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   data reaches their browser.
 - Weekend rates apply only to hours on Saturday and Sunday (Mountain Time): a shift crossing
   midnight is split, and for Personal and Homemaker each part gets the regular or weekend
-  rate by its day (pay +$2/hr, bill +$3/hr; settings at the top of the page's script).
+  rate by its day (pay +$2/hr, bill +$3/hr; `WEEKEND_PAY_EXTRA` and `WEEKEND_BILL_EXTRA` at
+  the top of Code.gs, sent to the admin only).
+- **On-call pay:** every shift for **RAH On-Call** (`ON_CALL_CLIENTS`) pays **$40/hr**
+  (`ON_CALL_PAY_RATE`) for its scheduled time, whoever is assigned to it, including changed and
+  added shifts (WellSky lists these with 0 service hours; the page uses the scheduled time).
+- **Clock in / clock out:** anyone with access can click a shift and use **Clock in** and
+  **Clock out**. The time box starts at the current time; type the actual time (and date) if
+  it was different. Each one goes in the sheet's **Clock** tab with who entered it and when
+  they entered it. Shifts show **In 8:58 AM · Out 1:02 PM**, **Late** when clock-in is more
+  than 10 minutes after the start (`LATE_MINUTES`), and **Not clocked in** in red for shifts
+  that have started today without one. The day view has a **Clock in / out** column. Only the
+  admin can **Undo clock-in** / **Undo clock-out**. Pay and billing still use the scheduled
+  times. The page checks for new clock-ins every 2 minutes.
 - **Changing a shift:** anyone with access can click a shift (week or day view) to change its
   date, start and end time (typed, e.g. 9am or 9:30pm; an end before the start is the next
   day) and caregiver first and last name. Changes go in the **Edits** tab (with who and when) and

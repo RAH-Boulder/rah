@@ -208,7 +208,10 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
 .grid td.clock-late { color: var(--warn); font-weight: 600; }
 .grid td.clock-missing { color: var(--accent); font-weight: 600; }
 .ed-clock { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
-.ed-clock .ed-btns { margin-top: 8px; }
+.clock-line { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0 10px; align-items: end; }
+.clock-line .btn { min-height: 44px; white-space: nowrap; }
+@media (max-width: 420px) { .clock-line { grid-template-columns: 1fr 1fr; } .clock-line .btn { grid-column: 1 / 3; margin-top: 8px; } }
+#ed-clock-who { margin: 8px 0 0; }
 #ed-clock-status { font-weight: 600; font-variant-numeric: tabular-nums; }
 #ed-clock-status.late { color: var(--warn); }
 
@@ -303,17 +306,17 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
       <p class="small muted" id="ed-original"></p>
       <div class="ed-clock" id="ed-clock" hidden>
         <div id="ed-clock-status"></div>
-        <div class="small muted" id="ed-clock-who"></div>
-        <div class="ed-row" id="clock-when">
-          <label>Date<input type="date" id="clock-date"></label>
-          <label><span id="clock-time-label">Time</span><input type="text" id="clock-time" inputmode="text" autocomplete="off" placeholder="e.g. 8:55am"></label>
-        </div>
-        <div class="ed-btns">
+        <div class="clock-line">
+          <label>Clock-in date<input type="date" id="cin-date"></label>
+          <label>Clock-in time<input type="text" id="cin-time" autocomplete="off" placeholder="e.g. 8:55am"></label>
           <button type="button" class="btn" id="clock-in">Clock in</button>
-          <button type="button" class="btn" id="clock-out">Clock out</button>
-          <button type="button" class="btn ghost" id="clock-undo-out" hidden>Undo clock-out</button>
-          <button type="button" class="btn ghost" id="clock-undo-in" hidden>Undo clock-in</button>
         </div>
+        <div class="clock-line">
+          <label>Clock-out date<input type="date" id="cout-date"></label>
+          <label>Clock-out time<input type="text" id="cout-time" autocomplete="off" placeholder="e.g. 1:05pm"></label>
+          <button type="button" class="btn" id="clock-out">Clock out</button>
+        </div>
+        <p class="small muted" id="ed-clock-who"></p>
         <p class="error" id="clock-error" role="alert" hidden></p>
       </div>
       <div id="ed-client-fields">
@@ -891,8 +894,8 @@ window.SCHEDULE_CONFIG = {
     return out;
   }
 
-  // Overtime, per caregiver: hours past 12 in a row (back-to-back shifts count as one stretch)
-  // and hours past 40 in a week (Sunday to Saturday, Mountain Time) are paid at time and a half.
+  // Overtime, per caregiver: hours past 12 in one shift (a shift that crosses midnight counts
+  // as one shift; separate back-to-back shifts don't add up) and hours past 40 in a week (Sunday to Saturday, Mountain Time) are paid at time and a half.
   // An hour is only counted once: hours already overtime for the 12-hour rule don't count
   // toward the 40. Overtime is the last hours worked. Only hourly pay gets the extra half.
   function applyOvertime(list) {
@@ -906,10 +909,9 @@ window.SCHEDULE_CONFIG = {
     });
     Object.keys(byCg).forEach(function (k) {
       var segs = byCg[k].sort(function (a, b) { return a.start - b.start; });
-      var runEnd = null, run = 0, week = null, weekStraight = 0;
+      var runKey = null, run = 0, week = null, weekStraight = 0;
       segs.forEach(function (s) {
-        if (runEnd == null || s.start > runEnd + 60000) run = 0; // a break ends the stretch
-        runEnd = runEnd == null ? s.end : Math.max(runEnd, s.end);
+        if (s.key !== runKey) { run = 0; runKey = s.key; } // each shift on its own
         var w = weekStart(s.day);
         if (w !== week) { week = w; weekStraight = 0; }
         var before = run; run += s.hours;
@@ -928,7 +930,7 @@ window.SCHEDULE_CONFIG = {
   }
   function otText(s) {
     if (!(s.otHours > 0)) return "";
-    var why = s.ot12 > 0 && s.ot40 > 0 ? "over 12 h in a row and over 40 h in the week" : s.ot12 > 0 ? "over 12 h in a row" : "over 40 h in the week";
+    var why = s.ot12 > 0 && s.ot40 > 0 ? "over 12 h in the shift and over 40 h in the week" : s.ot12 > 0 ? "over 12 h in the shift" : "over 40 h in the week";
     return "Overtime " + hrs(s.otHours) + " h (" + why + ")";
   }
 
@@ -1235,7 +1237,7 @@ window.SCHEDULE_CONFIG = {
   }
   function renderPay(list) {
     var groups = shiftGroups(list, "pay");
-    $("pay-sub").textContent = periodText() + ". Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a row or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount).";
+    $("pay-sub").textContent = periodText() + ". Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a shift or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount).";
     var table = clear($("pay-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No shifts." })))); return; }
     table.append.apply(table, shiftTable(groups, "pay"));
@@ -1245,7 +1247,7 @@ window.SCHEDULE_CONFIG = {
     var open = list.filter(function (s) { return s.end == null; }).length;
     var parts = ["Clock-in/out times in the file are UTC and are shown here in Mountain Time (MST/MDT). A shift that crosses midnight is shown as two parts, one on each day.",
       state.isAdmin && "Weekend rates (" + money(WEEKEND_PAY_EXTRA) + "/hr more pay, " + money(WEEKEND_BILL_EXTRA) + "/hr more billing) apply only to hours on Saturday and Sunday; every other hour is at the regular rate.",
-      state.isAdmin && "Overtime (OT): caregivers get time and a half for hours past 12 in a row (back-to-back shifts count together) and for hours past 40 in a Sunday–Saturday week; an hour is counted once."];
+      state.isAdmin && "Overtime (OT): caregivers get time and a half for hours past 12 in one shift and for hours past 40 in a Sunday–Saturday week; an hour is counted once."];
     var adj = list.filter(function (s) { return s.payAdjusted || s.billAdjusted; }).length;
     if (adj && state.isAdmin) parts.push(adj + " shift" + (adj === 1 ? " has a rate" : "s have rates") + " changed from WellSky's for this (marked *).");
     if (open) parts.push(open + " shift" + (open === 1 ? " has" : "s have") + " no clock-out yet (dashed outline); their hours and amounts may be missing.");
@@ -1408,9 +1410,16 @@ window.SCHEDULE_CONFIG = {
     if (k.length === 1) $("ed-last").value = k[0];
   }
   // ---------- clock in / out ----------
+  // Each has its own date and time box (filled with the saved time, or now) and a button that
+  // saves whatever is in them. Clicking again replaces the time; an empty time box clears it.
+  function fillClock(prefix, ms) {
+    var l = local(ms == null ? Date.now() : ms);
+    $(prefix + "-date").value = l.day;
+    $(prefix + "-time").value = timeText(l.hour * 60 + l.minute);
+  }
   function showClock() {
     var s = editing, box = $("ed-clock");
-    $("clock-error").hidden = true;
+    clockError("");
     box.hidden = !s || s.deleted;
     if (box.hidden) return;
     var c = state.clocks[s.key] || {};
@@ -1419,28 +1428,25 @@ window.SCHEDULE_CONFIG = {
     st.className = cs && cs.cls === "late" ? "late" : "";
     st.textContent = c.in != null || c.out != null ? cs.text : "Not clocked in yet";
     var fmt = function (ms) { return new Date(ms).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" }); };
-    var typed = function (t, at) { return at != null && Math.abs(at - t) > 5 * 60000 ? " (entered " + fmt(at) + ")" : ""; };
-    $("ed-clock-who").textContent = [c.in != null ? "Clock-in " + fmt(c.in) + " by " + c.inBy + typed(c.in, c.inAt) + "." : "",
-      c.out != null ? "Clock-out " + fmt(c.out) + " by " + c.outBy + typed(c.out, c.outAt) + "." : ""].filter(Boolean).join(" ");
-    // Both buttons are always there; clicking one again replaces that time.
-    $("clock-in").textContent = c.in != null ? "Change clock-in" : "Clock in";
-    $("clock-out").textContent = c.out != null ? "Change clock-out" : "Clock out";
-    // The time box starts at now; the person can type the actual time instead.
-    var n = local(Date.now());
-    $("clock-date").value = n.day;
-    $("clock-time").value = timeText(n.hour * 60 + n.minute);
-    $("clock-undo-out").hidden = c.out == null;
-    $("clock-undo-in").hidden = c.in == null;
+    $("ed-clock-who").textContent = [c.in != null ? "Clock-in entered by " + c.inBy + (c.inAt != null ? " on " + fmt(c.inAt) : "") + "." : "",
+      c.out != null ? "Clock-out entered by " + c.outBy + (c.outAt != null ? " on " + fmt(c.outAt) : "") + "." : ""].filter(Boolean).join(" ");
+    fillClock("cin", c.in);
+    fillClock("cout", c.out);
+    $("clock-in").textContent = c.in != null ? "Save clock-in" : "Clock in";
+    $("clock-out").textContent = c.out != null ? "Save clock-out" : "Clock out";
   }
-  function clockError(msg) { var el = $("clock-error"); el.textContent = msg; el.hidden = !msg; }
-  async function clock(action) {
+  function clockError(msg) { var el = $("clock-error"); el.textContent = msg || ""; el.hidden = !msg; }
+  async function clock(which) {
     var s = editing;
     if (!s) return;
-    var time = null;
-    if (action === "in" || action === "out") {
-      var day = $("clock-date").value, m = parseTime($("clock-time").value);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return clockError("Enter the date.");
-      if (m == null) return clockError($("clock-time").value.trim() ? "Time not understood. Try 8:55am or 20:55." : "Enter the time.");
+    var prefix = which === "in" ? "cin" : "cout";
+    var text = $(prefix + "-time").value.trim(), day = $(prefix + "-date").value;
+    var action = which, time = null;
+    if (!text) action = "undo-" + which; // empty box: take that time off
+    else {
+      var m = parseTime(text);
+      if (m == null) return clockError("Time not understood. Try 8:55am, 1:05pm or 13:05.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) day = local(Date.now()).day;
       time = atTime(day, m);
     }
     var btns = document.querySelectorAll("#editor button");
@@ -1457,15 +1463,17 @@ window.SCHEDULE_CONFIG = {
   }
   $("clock-in").addEventListener("click", function () { clock("in"); });
   $("clock-out").addEventListener("click", function () { clock("out"); });
-  $("clock-undo-out").addEventListener("click", function () { clock("undo-out"); });
-  $("clock-undo-in").addEventListener("click", function () { clock("undo-in"); });
-  $("clock-time").addEventListener("blur", function () { var m = parseTime($("clock-time").value); if (m != null) $("clock-time").value = timeText(m); });
-  // Enter in the time box clocks in or out (not save the shift).
-  $("clock-time").addEventListener("keydown", function (e) {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    var c = editing && state.clocks[editing.key];
-    clock(c && c.in != null ? "out" : "in");
+  ["cin", "cout"].forEach(function (prefix) {
+    var t = $(prefix + "-time");
+    t.addEventListener("blur", function () { var m = parseTime(t.value); if (m != null) t.value = timeText(m); });
+    // Enter in a clock box saves that clock time (not the shift).
+    [t, $(prefix + "-date")].forEach(function (el) {
+      el.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        clock(prefix === "cin" ? "in" : "out");
+      });
+    });
   });
   // Picks up clock-ins from other people, and updates "Not clocked in", every 2 minutes.
   setInterval(async function () {

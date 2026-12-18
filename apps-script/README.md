@@ -297,15 +297,16 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
 - **On-call pay:** every shift for **RAH On-Call** (`ON_CALL_CLIENTS`) pays **$40/hr**
   (`ON_CALL_PAY_RATE`) for its scheduled time, whoever is assigned to it, including changed and
   added shifts (WellSky lists these with 0 service hours; the page uses the scheduled time).
-- **Overtime:** caregivers get time and a half for hours past **12 in a row** (back-to-back
-  shifts, even for different clients, count as one stretch) and for hours past **40 in a
-  week** (Sunday–Saturday, Mountain Time). An hour is only counted once: hours already overtime
+- **Overtime:** caregivers get time and a half for hours past **12 in one shift** (separate
+  shifts don't add up; a shift that crosses midnight is still one shift) and for hours past
+  **40 in a week** (Sunday–Saturday, Mountain Time). An hour is only counted once: hours already overtime
   for the 12-hour rule don't count toward the 40. Overtime is the last hours worked. Shifts show
   **OT 2 h**, the pay amount includes it, and **Pay by caregiver** lists it on its own
   "– overtime" line at 1.5× the rate.
-- **Clock in / clock out:** anyone with access can click a shift and use **Clock in** and
-  **Clock out**. The time box starts at the current time; type the actual time (and date) if
-  it was different. Nothing is refused: clicking again changes the time, and anyone can undo.
+- **Clock in / clock out:** anyone with access can click a shift. Clock-in and clock-out each
+  have a date and time box (filled with the current time) and a button: type whatever time you
+  want and click **Clock in** or **Clock out**. Nothing is refused: change the time and click
+  again to replace it, or empty the time box and click to take it off.
   Each one goes in the sheet's **Clock** tab with who entered it and when they entered it. Shifts show **In 8:58 AM · Out 1:02 PM**, **Late** when clock-in is more
   than 10 minutes after the start (`LATE_MINUTES`), and **Not clocked in** in red for shifts
   that have started today without one. The day view has a **Clock in / out** column. Pay and billing still use the scheduled

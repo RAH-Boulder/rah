@@ -304,6 +304,13 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   shift's box takes it off the schedule and totals; tick **Deleted shifts** to see them and
   **Restore shift**. An added shift is billed and paid as the client's usual service. Added shifts are kept when a newer export is loaded, so delete one once
   WellSky has it, or it shows twice.
+- **Adding a schedule file:** a file with Client First Name, Client Last Name, Date Start,
+  Shift Start Time, Date End, Shift End Time, Caregiver First Name and Caregiver Last Name
+  (times in Mountain Time) is **added** to the saved schedule, not used to replace it. Names
+  are matched to WellSky's (typos too, and listed on the page), and each shift gets the
+  client's usual service and bill rate and the caregiver's pay rate. Loading a file for the
+  same dates again replaces those added shifts. A later WellSky export replaces the dates it
+  covers and keeps added shifts dated after it.
 - The schedule is kept in the sheet's **Shifts** tab. Only the admin can click **Load new
   export** and pick the latest WellSky .xlsx (or .csv): it replaces what's saved, and
   everyone sees the new one when they open or reload the page. A file without the WellSky

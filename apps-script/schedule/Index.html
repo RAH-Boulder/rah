@@ -99,6 +99,7 @@ main { padding-top: 16px; padding-bottom: 48px; }
 .drop { max-width: 640px; margin: 40px auto; text-align: center; border: 2px dashed var(--line); padding: 32px 24px; }
 .drop h2 { margin-bottom: 8px; }
 body.dragging .drop { border-color: var(--accent); background: var(--accent-soft); }
+.notice { margin: 0 0 16px; background: var(--good-bg); color: var(--good); border-radius: 10px; padding: 10px 12px; font-weight: 600; }
 .error { margin: 0 0 16px; background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 10px 12px; font-weight: 600; }
 .empty { text-align: center; color: var(--muted); padding: 24px 16px; }
 .notes { margin-top: 8px; }
@@ -246,6 +247,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
 
   <main class="wrap">
     <p class="error" id="load-error" role="alert" hidden></p>
+    <p class="notice" id="load-notice" role="status" hidden></p>
     <section class="card drop" id="start">
       <h2 id="start-title">Loading the schedule…</h2>
       <div id="start-empty" hidden>
@@ -687,13 +689,21 @@ window.SCHEDULE_CONFIG = {
       var row = rows[r] || [];
       var name = [str(get(row, "CLIENT_FIRST_NAME")), str(get(row, "CLIENT_LAST_NAME"))].filter(Boolean).join(" ").toLowerCase();
       if (!name) continue;
-      var c = t[name] = t[name] || { id: "", payer: "", rates: {}, count: {} };
+      var c = t[name] = t[name] || { id: "", payer: "", rates: {}, count: {}, payers: {}, paySvc: {} };
       c.id = c.id || str(get(row, "CLIENT_ID"));
-      c.payer = c.payer || str(get(row, "PAYER_TYPE_NAME")) || str(get(row, "PAYER_NAME"));
+      var payer = str(get(row, "PAYER_TYPE_NAME")) || str(get(row, "PAYER_NAME"));
+      if (payer) { c.payers[payer] = (c.payers[payer] || 0) + 1; c.payer = topKey(c.payers); }
       var bn = str(get(row, "BILL_RATE_NAME")), rate = num(get(row, "BILL_RATE_AMOUNT")), type = str(get(row, "BILL_RATE_TYPE"));
       var svc = weekendService(bn) || bn;
       if (!svc) continue;
       c.count[svc] = (c.count[svc] || 0) + 1;
+      // The pay side can be named differently (a VA visit is paid as "Personal"), so remember
+      // which pay service goes with each bill service for this client.
+      var pn = str(get(row, "PAY_RATE_NAME")), psvc = weekendService(pn) || pn;
+      if (psvc) {
+        var m = c.paySvc[svc.toLowerCase()] = c.paySvc[svc.toLowerCase()] || {};
+        m[psvc] = (m[psvc] || 0) + 1;
+      }
       if (rate != null && /hour|visit/i.test(type)) {
         var regular = weekendService(bn) && /weekend\s*$/i.test(bn) ? rate - WEEKEND_BILL_EXTRA : rate;
         c.rates[svc.toLowerCase()] = { rate: regular, type: type };
@@ -701,6 +711,9 @@ window.SCHEDULE_CONFIG = {
     }
     return t;
   }
+  function topKey(counts) { return Object.keys(counts || {}).sort(function (a, b) { return counts[b] - counts[a]; })[0] || ""; }
+  // The pay service that goes with a client's bill service (usually the same name).
+  function payServiceFor(c, svc) { return (c && topKey(c.paySvc && c.paySvc[str(svc).toLowerCase()])) || svc; }
   function shiftKey(clientId, caregiver, start) { return clientId + "|" + caregiver + "|" + start; }
 
   function buildShifts(rows, edits) {
@@ -730,19 +743,20 @@ window.SCHEDULE_CONFIG = {
       var svc = str(e.service);
       var c = clients[client.toLowerCase()] || {};
       var bill = c.rates && c.rates[svc.toLowerCase()];
-      var pay = rateTable[cg.toLowerCase() + "|" + svc.toLowerCase()];
+      var paySvc = payServiceFor(c, svc);
+      var pay = rateTable[cg.toLowerCase() + "|" + paySvc.toLowerCase()];
       var utc = function (ms) { return ms == null ? null : new Date(ms).toISOString().replace("T", " ").slice(0, 19); };
       set("CLIENT_ID", c.id || ""); set("CLIENT_FIRST_NAME", str(e.clientFirst)); set("CLIENT_LAST_NAME", str(e.clientLast));
       set("CAREGIVER_FIRST_NAME", str(e.first)); set("CAREGIVER_LAST_NAME", str(e.last));
       set("CLOCK_IN_DATE", utc(e.start)); set("CLOCK_OUT_DATE", utc(e.end));
       set("SERVICE_HOURS", e.end == null ? null : Math.round((e.end - e.start) / 36000) / 100);
-      set("BILL_RATE_NAME", svc); set("PAY_RATE_NAME", svc);
+      set("BILL_RATE_NAME", svc); set("PAY_RATE_NAME", paySvc);
       set("BILL_RATE_TYPE", bill ? bill.type : "hourly"); set("BILL_RATE_AMOUNT", bill ? bill.rate : null);
       set("PAY_RATE_TYPE", "hourly"); set("PAY_RATE_AMOUNT", pay == null ? null : pay);
       set("PAYER_TYPE_NAME", c.payer || null);
       row[width] = k;
       row.__notes = [bill ? "" : "No " + svc + " bill rate on file for " + client + ".",
-        pay != null ? "" : "No " + svc + " pay rate on file for " + cg + "."].filter(Boolean).join(" ");
+        pay != null ? "" : "No " + paySvc + " pay rate on file for " + cg + "."].filter(Boolean).join(" ");
       all.push(row);
     });
     var out = [];
@@ -1359,6 +1373,10 @@ window.SCHEDULE_CONFIG = {
   }
 
   // ---------- loading ----------
+  function showNotice(msg) {
+    var el = $("load-notice");
+    el.textContent = msg; el.hidden = !msg;
+  }
   function showError(msg) {
     var el = $("load-error");
     el.textContent = msg; el.hidden = !msg;
@@ -1394,16 +1412,234 @@ window.SCHEDULE_CONFIG = {
     setFileInfo();
     render();
   }
+  // ---------- adding a schedule file (client, dates, times, caregiver; no rates) ----------
+  // Such a file's shifts are added to the saved schedule rather than replacing it. Its times
+  // are Mountain Time. Names are matched to the WellSky ones (so typos still get the right
+  // rates), and the client's usual service, bill rate and the caregiver's pay rate are used.
+  function normKey(v) { return str(v).toLowerCase().replace(/[^a-z]/g, ""); }
+  function normName(v) {
+    return str(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\([^)]*\)/g, " ")
+      .toLowerCase().replace(/[^a-z' -]/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function editDistance(a, b) {
+    var prev = [], cur, i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i];
+      for (j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  // people: [{ first, last }]. Returns the matching person, or null.
+  function matchName(first, last, people) {
+    var want = normName(first + " " + last);
+    if (!want) return null;
+    var exact = people.filter(function (p) { return p.norm === want; });
+    if (exact.length) return exact[0];
+    var best = null, bestD = 3, tie = false;
+    people.forEach(function (p) {
+      var d = editDistance(want, p.norm);
+      if (d < bestD) { best = p; bestD = d; tie = false; } else if (d === bestD) tie = tie || (best && best.norm !== p.norm);
+    });
+    return best && !tie ? best : null;
+  }
+  function headIndex(rows) {
+    for (var i = 0; i < Math.min(rows.length, 20); i++) {
+      if ((rows[i] || []).some(function (c) { return /^CLOCK_IN_DATE$/i.test(str(c)); })) return i;
+    }
+    return -1;
+  }
+  function scheduleHead(rows) {
+    for (var i = 0; i < Math.min(rows.length, 20); i++) {
+      var k = (rows[i] || []).map(normKey);
+      if (k.indexOf("datestart") >= 0 && k.indexOf("shiftstarttime") >= 0 && k.indexOf("clientfirstname") >= 0) return i;
+    }
+    return -1;
+  }
+  function cellDay(v) {
+    if (v == null || v === "") return null;
+    if (typeof v === "number" || /^\d+(\.\d+)?$/.test(str(v))) return utcToKey(Math.round((Math.floor(Number(v)) - 25569) * 86400000));
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(str(v));
+    if (m) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+    m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(str(v));
+    if (m) return (m[3].length === 2 ? "20" + m[3] : m[3]) + "-" + m[1].padStart(2, "0") + "-" + m[2].padStart(2, "0");
+    return null;
+  }
+  function cellMinutes(v) {
+    if (v == null || v === "") return null;
+    if (typeof v === "number" || /^\d*\.\d+$|^0$/.test(str(v))) {
+      var f = Number(v) % 1;
+      return Math.round(f * 1440) % 1440;
+    }
+    var t = str(v).replace(/^.*\s(?=\d{1,2}:\d{2})/, "").replace(/^(\d{1,2}:\d{2}):\d{2}(\.\d+)?/, "$1");
+    return parseTime(t);
+  }
+  function utcText(ms) { return new Date(ms).toISOString().replace("T", " ").slice(0, 19); }
+  function dayOfUtcText(v) { var ms = parseUtc(v); return ms == null ? null : local(ms).day; }
+
+  // Turns a schedule file into rows shaped like the saved WellSky rows. Returns
+  // { rows, from, to, notes: [..] }.
+  function convertSchedule(sched, base) {
+    var bh = headIndex(base);
+    var header = base[bh].slice();
+    if (header.map(function (h) { return str(h).toUpperCase(); }).indexOf("SOURCE") < 0) header.push("SOURCE");
+    var cols = {};
+    header.forEach(function (c, i) { cols[str(c).toUpperCase()] = i; });
+    var bcols = {};
+    base[bh].forEach(function (c, i) { bcols[str(c).toUpperCase()] = i; });
+    function bget(row, name) { var i = bcols[name]; return i == null ? null : row[i]; }
+    var payTable = payRateTable(base, bh, bget), clients = clientTable(base, bh, bget);
+    var clientPeople = {}, cgPeople = {};
+    for (var r = bh + 1; r < base.length; r++) {
+      var row = base[r] || [];
+      var cf = str(bget(row, "CLIENT_FIRST_NAME")), cl = str(bget(row, "CLIENT_LAST_NAME"));
+      var gf = str(bget(row, "CAREGIVER_FIRST_NAME")), gl = str(bget(row, "CAREGIVER_LAST_NAME"));
+      if (cf || cl) clientPeople[(cf + "|" + cl).toLowerCase()] = { first: cf, last: cl, norm: normName(cf + " " + cl) };
+      if (gf || gl) cgPeople[(gf + "|" + gl).toLowerCase()] = { first: gf, last: gl, norm: normName(gf + " " + gl) };
+    }
+    clientPeople = Object.keys(clientPeople).map(function (k) { return clientPeople[k]; });
+    cgPeople = Object.keys(cgPeople).map(function (k) { return cgPeople[k]; });
+
+    var sh = scheduleHead(sched), sc = {};
+    sched[sh].forEach(function (c, i) { sc[normKey(c)] = i; });
+    function sget(row, name) { var i = sc[name]; return i == null ? null : row[i]; }
+    var out = [], from = null, to = null, fixed = {}, unknown = {}, tbd = 0, skipped = 0;
+    for (var i = sh + 1; i < sched.length; i++) {
+      var row = sched[i] || [];
+      var cFirst = str(sget(row, "clientfirstname")), cLast = str(sget(row, "clientlastname"));
+      var day = cellDay(sget(row, "datestart")), a = cellMinutes(sget(row, "shiftstarttime"));
+      if (!cFirst && !cLast && day == null) continue; // empty row
+      if (day == null || a == null) { skipped++; continue; }
+      var endDay = cellDay(sget(row, "dateend")) || day, b = cellMinutes(sget(row, "shiftendtime"));
+      var start = atTime(day, a), end = b == null ? null : atTime(endDay, b);
+      if (end != null && end <= start) end = atTime(addDays(endDay, 1), b);
+      var client = matchName(cFirst, cLast, clientPeople);
+      var typedClient = [cFirst, cLast].filter(Boolean).join(" ");
+      if (client) {
+        var cName = [client.first, client.last].filter(Boolean).join(" ");
+        if (normName(typedClient) !== normName(cName)) fixed[typedClient] = cName;
+        cFirst = client.first; cLast = client.last;
+      } else unknown[typedClient] = 1;
+      var gFirst = str(sget(row, "caregiverfirstname")), gLast = str(sget(row, "caregiverlastname"));
+      var typedCg = [gFirst, gLast].filter(Boolean).join(" ");
+      if (!typedCg || /^tbd$/i.test(gFirst) || /^tbd$/i.test(gLast)) { gFirst = "TBD"; gLast = ""; tbd++; }
+      else {
+        var cg = matchName(gFirst, gLast, cgPeople);
+        if (cg) {
+          var gName = [cg.first, cg.last].filter(Boolean).join(" ");
+          if (normName(typedCg) !== normName(gName)) fixed[typedCg] = gName;
+          gFirst = cg.first; gLast = cg.last;
+        } else unknown[typedCg] = 1;
+      }
+      var fullClient = [cFirst, cLast].filter(Boolean).join(" "), fullCg = [gFirst, gLast].filter(Boolean).join(" ");
+      var c = clients[fullClient.toLowerCase()] || { count: {}, rates: {}, paySvc: {} };
+      var svc = Object.keys(c.count).sort(function (x, y) { return c.count[y] - c.count[x]; })[0] || "";
+      var paySvc = payServiceFor(c, svc);
+      var bill = c.rates[svc.toLowerCase()], pay = payTable[fullCg.toLowerCase() + "|" + paySvc.toLowerCase()];
+      var o = new Array(header.length).fill(null);
+      var set = function (name, v) { var k = cols[name]; if (k != null) o[k] = v; };
+      set("CLIENT_ID", c.id || ""); set("CLIENT_FIRST_NAME", cFirst); set("CLIENT_LAST_NAME", cLast);
+      set("CAREGIVER_FIRST_NAME", gFirst); set("CAREGIVER_LAST_NAME", gLast);
+      set("CLOCK_IN_DATE", utcText(start)); set("CLOCK_OUT_DATE", end == null ? null : utcText(end));
+      set("SHIFT_DATE", day);
+      set("SERVICE_HOURS", end == null ? null : Math.round((end - start) / 36000) / 100);
+      set("BILL_RATE_NAME", svc || null); set("PAY_RATE_NAME", paySvc || null);
+      set("BILL_RATE_TYPE", bill ? bill.type : null); set("BILL_RATE_AMOUNT", bill ? bill.rate : null);
+      set("PAY_RATE_TYPE", pay != null ? "hourly" : null); set("PAY_RATE_AMOUNT", pay != null ? pay : null);
+      set("PAYER_TYPE_NAME", c.payer || null);
+      set("SOURCE", "schedule");
+      out.push(o);
+      if (!from || day < from) from = day;
+      if (!to || day > to) to = day;
+    }
+    if (!out.length) throw new Error("No shifts with a start date and time in this file.");
+    var notes = [];
+    var fx = Object.keys(fixed);
+    if (fx.length) notes.push("Names matched to WellSky: " + fx.map(function (k) { return k + " → " + fixed[k]; }).join(", ") + ".");
+    var un = Object.keys(unknown);
+    if (un.length) notes.push("Not found in WellSky, so no rates: " + un.join(", ") + ".");
+    if (tbd) notes.push(tbd + " shift" + (tbd === 1 ? " has" : "s have") + " no caregiver yet (TBD).");
+    if (skipped) notes.push(skipped + " row" + (skipped === 1 ? " was" : "s were") + " skipped (no start date or time).");
+    return { header: header, rows: out, from: from, to: to, notes: notes };
+  }
+
+  // Moves rows from one header layout to another, by column name.
+  function reshape(rows, fromHeader, toHeader) {
+    var idx = toHeader.map(function (h) {
+      var want = str(h).toUpperCase();
+      for (var i = 0; i < fromHeader.length; i++) if (str(fromHeader[i]).toUpperCase() === want) return i;
+      return -1;
+    });
+    return rows.map(function (r) { return idx.map(function (i) { return i < 0 ? null : (r[i] == null ? null : r[i]); }); });
+  }
+  function sourceIndex(header) { return header.map(function (h) { return str(h).toUpperCase(); }).indexOf("SOURCE"); }
+
+  // Saved rows + an added schedule: the schedule's dates replace earlier added shifts on those
+  // dates; WellSky's shifts stay, and a schedule shift WellSky already has is skipped.
+  function mergeSchedule(base, conv) {
+    var bh = headIndex(base), header = conv.header;
+    var old = reshape(base.slice(bh + 1), base[bh], header);
+    var si = sourceIndex(header), ci = header.map(function (h) { return str(h).toUpperCase(); }).indexOf("CLOCK_IN_DATE");
+    var fi = header.map(function (h) { return str(h).toUpperCase(); }).indexOf("CLIENT_FIRST_NAME");
+    var li = header.map(function (h) { return str(h).toUpperCase(); }).indexOf("CLIENT_LAST_NAME");
+    var kept = old.filter(function (r) {
+      if (str(r[si]) !== "schedule") return true;
+      var d = dayOfUtcText(r[ci]);
+      return !(d && d >= conv.from && d <= conv.to);
+    });
+    var have = {};
+    kept.forEach(function (r) { have[(str(r[fi]) + "|" + str(r[li])).toLowerCase() + "|" + parseUtc(r[ci])] = 1; });
+    var added = conv.rows.filter(function (r) { return !have[(str(r[fi]) + "|" + str(r[li])).toLowerCase() + "|" + parseUtc(r[ci])]; });
+    return { rows: [header].concat(kept, added), added: added.length, dupes: conv.rows.length - added.length };
+  }
+  // A new WellSky export: keeps added schedule shifts dated after the export's last day.
+  function keepLaterSchedule(exportRows, base) {
+    if (!base) return exportRows;
+    var bh = headIndex(base), si = sourceIndex(base[bh]);
+    if (si < 0) return exportRows;
+    var eh = headIndex(exportRows), ehdr = exportRows[eh].map(function (h) { return str(h).toUpperCase(); });
+    var eci = ehdr.indexOf("CLOCK_IN_DATE"), last = null;
+    for (var r = eh + 1; r < exportRows.length; r++) {
+      var d = dayOfUtcText((exportRows[r] || [])[eci]);
+      if (d && (!last || d > last)) last = d;
+    }
+    var bci = base[bh].map(function (h) { return str(h).toUpperCase(); }).indexOf("CLOCK_IN_DATE");
+    var later = base.slice(bh + 1).filter(function (r) {
+      var d = dayOfUtcText(r[bci]);
+      return str(r[si]) === "schedule" && d && last && d > last;
+    });
+    if (!later.length) return exportRows;
+    var header = exportRows[eh].slice();
+    if (ehdr.indexOf("SOURCE") < 0) header.push("SOURCE");
+    return [header].concat(reshape(exportRows.slice(eh + 1), exportRows[eh], header), reshape(later, base[bh], header));
+  }
+
   async function loadFile(file) {
     showError("");
+    showNotice("");
     var label = $("file-label"), before = label.firstChild.textContent;
     label.firstChild.textContent = "Saving…";
     try {
-      var rows = await window.ScheduleFile.read(file);
+      var rows = await window.ScheduleFile.read(file), name = file.name, msg = "";
+      if (scheduleHead(rows) >= 0 && headIndex(rows) < 0) {
+        if (!state.rows) throw new Error("Load the WellSky export first, then add this file's shifts to it.");
+        var conv = convertSchedule(rows, state.rows);
+        var merged = mergeSchedule(state.rows, conv);
+        rows = merged.rows;
+        name = state.fileName && state.fileName.indexOf(file.name) < 0 ? state.fileName + " + " + file.name : state.fileName || file.name;
+        msg = "Added " + merged.added + " shift" + (merged.added === 1 ? "" : "s") + " from " + file.name + " (" +
+          prettyDay(conv.from) + (conv.to !== conv.from ? " – " + prettyDay(conv.to) : "") + ")." +
+          (merged.dupes ? " " + merged.dupes + " already in WellSky's data were skipped." : "") +
+          (conv.notes.length ? " " + conv.notes.join(" ") : "");
+      } else {
+        rows = keepLaterSchedule(rows, state.rows);
+      }
       buildShifts(rows); // check it before replacing the saved schedule
-      var res = await call("saveSchedule", file.name, rows);
-      useRows(rows, file.name);
+      var res = await call("saveSchedule", name, rows);
+      useRows(rows, name);
       setSavedInfo(res && res.savedAt);
+      if (msg) showNotice(msg);
     } catch (err) {
       if (!state.shifts.length) { $("start-title").textContent = "Couldn't load that file"; $("start-empty").hidden = false; }
       render();

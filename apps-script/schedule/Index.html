@@ -225,7 +225,6 @@ table.grid { width: 100%; border-collapse: collapse; font-size: .875rem; }
     </section>
 
     <div id="content" hidden>
-      <div class="tiles" id="tiles"></div>
       <section id="week-view"></section>
       <section id="day-view" hidden></section>
       <section class="card" id="billing-card">
@@ -610,27 +609,12 @@ window.SCHEDULE_CONFIG = {
     $("range-label").textContent = state.view === "day" ? prettyDay(state.day, true)
       : "Week of " + prettyDay(r[0]) + " – " + prettyDay(r[1]);
 
-    renderTiles(list);
     $("week-view").hidden = state.view !== "week";
     $("day-view").hidden = state.view !== "day";
     if (state.view === "week") renderWeek(r[0]); else renderDay(list);
     renderBilling(list);
     renderPay(list);
     renderNotes(list);
-  }
-
-  function renderTiles(list) {
-    var t = totals(list);
-    var label = state.view === "day" ? "this day" : "this week";
-    clear($("tiles")).append(
-      tile(String(t.n), "Shifts " + label),
-      tile(hrs(t.hours), "Service hours"),
-      tile(money(t.bill), "Billed to clients"),
-      tile(money(t.pay), "Caregiver pay")
-    );
-  }
-  function tile(n, label) {
-    return h("div", { class: "tile" }, h("span", { class: "tile-num", text: n }), h("span", { class: "tile-label", text: label }));
   }
 
   function renderWeek(from) {

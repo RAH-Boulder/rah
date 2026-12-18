@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Only run this site's own code. The schedule file is read in the browser and never sent anywhere. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Shift Schedule</title>
+  <meta name="theme-color" content="#b5303a">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <div>
+        <h1>Shift Schedule</h1>
+        <p class="small muted sub" id="file-name">All times in US Mountain Time</p>
+      </div>
+      <label class="btn small file-btn">
+        <span id="open-label">Open schedule file</span>
+        <input type="file" id="file" accept=".xlsx,.xls,.csv">
+      </label>
+    </div>
+    <div class="wrap controls" id="controls" hidden>
+      <div class="seg" role="group" aria-label="View">
+        <button type="button" class="seg-btn" data-view="week" aria-pressed="true">Week</button>
+        <button type="button" class="seg-btn" data-view="day" aria-pressed="false">Day</button>
+      </div>
+      <div class="nav">
+        <button type="button" class="icon-btn" id="prev" aria-label="Previous">‹</button>
+        <h2 id="range-label" aria-live="polite"></h2>
+        <button type="button" class="icon-btn" id="next" aria-label="Next">›</button>
+        <input type="date" id="jump" aria-label="Go to date">
+      </div>
+      <div class="filters">
+        <select id="f-client" aria-label="Client"><option value="">All clients</option></select>
+        <select id="f-caregiver" aria-label="Caregiver"><option value="">All caregivers</option></select>
+        <select id="week-start" aria-label="Week starts on">
+          <option value="0">Week starts Sunday</option>
+          <option value="1">Week starts Monday</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card intro" id="intro">
+      <h2>Open your WellSky schedule export</h2>
+      <p>Click <b>Open schedule file</b> (or drop the .xlsx file anywhere on this page). You'll see every shift by day,
+        time, client and caregiver, with the pay rate and bill rate for each one.</p>
+      <ul class="small muted">
+        <li>Clock-in and clock-out times in the file are in UTC; this page shows them in US Mountain Time (MST/MDT).</li>
+        <li>The file is read on this computer only. Nothing is uploaded or saved; open the file again next time.</li>
+      </ul>
+    </section>
+
+    <div class="error" id="error" role="alert" hidden></div>
+
+    <div id="app" hidden>
+      <div class="tiles" id="tiles"></div>
+
+      <!-- Week view -->
+      <section id="week-view">
+        <div class="week-grid" id="week-grid"></div>
+        <section class="card">
+          <div class="card-head">
+            <h2>Billing by client</h2>
+            <button type="button" class="btn small ghost" data-csv="week">Download shifts (CSV)</button>
+          </div>
+          <div class="table-wrap"><table class="grid-table" id="by-client"></table></div>
+        </section>
+        <section class="card">
+          <h2>Pay by caregiver</h2>
+          <div class="table-wrap"><table class="grid-table" id="by-caregiver"></table></div>
+        </section>
+      </section>
+
+      <!-- Day view -->
+      <section id="day-view" hidden>
+        <section class="card">
+          <h2>Timeline</h2>
+          <p class="small muted">One row per client; each bar is a shift, labeled with the caregiver.</p>
+          <div class="timeline" id="timeline"></div>
+        </section>
+        <section class="card">
+          <div class="card-head">
+            <h2>Shifts</h2>
+            <button type="button" class="btn small ghost" data-csv="day">Download shifts (CSV)</button>
+          </div>
+          <div class="table-wrap"><table class="grid-table" id="day-table"></table></div>
+        </section>
+      </section>
+
+      <p class="small muted notes">
+        <b>Bill amount</b> comes from the export. <b>Pay (est.)</b> = hours × hourly pay rate; shifts paid by salary show no pay amount.
+        <b>Margin</b> = bill amount − pay (est.). Shifts that cross midnight are split at midnight in the export, so they show as two shifts.
+      </p>
+    </div>
+  </main>
+
+  <div class="drop-hint" id="drop-hint" hidden>Drop the schedule file to open it</div>
+
+  <script src="vendor/xlsx.mini.min.js?v=0.18.5"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>

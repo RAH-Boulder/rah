@@ -109,11 +109,12 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .tile-label { font-size: .8rem; color: var(--muted); font-weight: 600; }
 
 /* Week view */
-.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; align-items: start; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; align-items: stretch; }
 .day-col { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; box-shadow: var(--shadow); min-height: 120px; }
 .day-col.is-today { border-color: var(--accent); border-width: 2px; }
 .day-head {
-  display: flex; flex-direction: column; width: 100%; text-align: left; background: none; border: 0;
+  position: sticky; top: var(--top-h, 0px); z-index: 2; background: var(--card);
+  display: flex; flex-direction: column; width: 100%; text-align: left; border: 0;
   padding: 4px 6px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); cursor: pointer; color: inherit; font: inherit; border-radius: 8px 8px 0 0;
 }
 .day-head:hover { background: var(--accent-soft); }
@@ -1039,6 +1040,17 @@ window.SCHEDULE_CONFIG = {
     if (e.key === "ArrowLeft") $("prev").click();
     else if (e.key === "ArrowRight") $("next").click();
   });
+
+  // Day headings stick just under the top bar; keep that offset right as the bar changes size.
+  var topBar = document.querySelector(".top");
+  function setTopOffset() {
+    var sticky = getComputedStyle(topBar).position === "sticky";
+    document.documentElement.style.setProperty("--top-h", (sticky ? topBar.offsetHeight : 0) + "px");
+  }
+  var topObserver = new ResizeObserver(setTopOffset);
+  topObserver.observe(topBar);
+  window.addEventListener("resize", setTopOffset);
+  setTopOffset();
 
   render();
   loadSaved();

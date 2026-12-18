@@ -10,7 +10,8 @@
  * here, before the data is sent to their browser. The schedule is kept in the "Shifts" tab of the Google Sheet this script
  * is attached to; loading a new export on the page replaces it.
  *
- * Anyone with access can change a shift's start/end time and caregiver. Changes are kept in
+ * Anyone with access can change a shift's start/end time and caregiver, delete a shift, or add
+ * a new one. Changes are kept in
  * the "Edits" tab (with who and when), matched to the WellSky shift by client ID, original
  * caregiver and original clock-in time, so they stay in place when a newer export is loaded.
  * Nothing leaves your Google Workspace.
@@ -34,7 +35,8 @@ const SHIFTS_TAB = "Shifts";
 const EDITS_TAB = "Edits";
 const EDIT_HEADERS = ["Key", "Client", "Original caregiver", "Original start (UTC)", "Original end (UTC)",
   "New caregiver", "New start (UTC)", "New end (UTC)", "Edited by", "Edited at",
-  "New caregiver first name", "New caregiver last name"];
+  "New caregiver first name", "New caregiver last name", "Deleted", "Client first name", "Client last name",
+  "Service"];
 const MAX_ROWS = 50000;
 
 // ---------- The page ----------
@@ -130,7 +132,16 @@ function saveSchedule(fileName, rows) {
  */
 function saveEdit(e) {
   requireAllowed_();
-  if (!e || typeof e.key !== "string" || !e.key || e.key.length > 300) throw new Error("Missing shift.");
+  if (!e || typeof e.key !== "string" || e.key.length > 300) throw new Error("Missing shift.");
+  // A new shift added on the page gets its own key; changes to it keep that key.
+  const added = !!e.added;
+  if (added && e.key.indexOf("new:") !== 0) e.key = "new:" + Utilities.getUuid();
+  if (!added && (!e.key || e.key.indexOf("new:") === 0)) throw new Error("Missing shift.");
+  const deleted = !added && !!e.deleted;
+  const cFirst = String(e.clientFirst || "").trim().slice(0, 60), cLast = String(e.clientLast || "").trim().slice(0, 60);
+  const service = String(e.service || "").trim().slice(0, 80);
+  if (added && !cFirst && !cLast) throw new Error("Enter the client's name.");
+  if (added && !service) throw new Error("Enter the service.");
   const start = Number(e.start), end = e.end == null || e.end === "" ? null : Number(e.end);
   if (!isFinite(start)) throw new Error("Missing start time.");
   if (end != null && (!isFinite(end) || end <= start)) throw new Error("The end time must be after the start time.");
@@ -140,7 +151,8 @@ function saveEdit(e) {
   if (!caregiver) throw new Error("Enter the caregiver's name.");
   const iso = function (ms) { return ms == null || ms === "" || !isFinite(Number(ms)) ? "" : new Date(Number(ms)).toISOString(); };
   const row = [e.key, String(e.client || "").slice(0, 120), String(e.origCaregiver || "").slice(0, 120),
-    iso(e.origStart), iso(e.origEnd), caregiver, iso(start), iso(end), currentEmail_(), new Date().toISOString(), first, last];
+    iso(e.origStart), iso(e.origEnd), caregiver, iso(start), iso(end), currentEmail_(), new Date().toISOString(), first, last, deleted ? "Yes" : "",
+    added ? cFirst : "", added ? cLast : "", added ? service : ""];
   withEdits_(function (sh, keys) {
     const i = keys.indexOf(e.key);
     const range = i >= 0 ? sh.getRange(i + 2, 1, 1, EDIT_HEADERS.length) : sh.getRange(sh.getLastRow() + 1, 1, 1, EDIT_HEADERS.length);
@@ -196,7 +208,9 @@ function readEdits_() {
     .map(function (r) {
       return { key: String(r[0]), caregiver: String(r[5]), start: ms(r[6]), end: ms(r[7]),
         by: String(r[8]), at: r[9] instanceof Date ? r[9].toISOString() : String(r[9]),
-        first: r[10] === "" && r[11] === "" ? null : String(r[10]), last: r[10] === "" && r[11] === "" ? null : String(r[11]) };
+        first: r[10] === "" && r[11] === "" ? null : String(r[10]), last: r[10] === "" && r[11] === "" ? null : String(r[11]),
+        deleted: String(r[12]).toLowerCase() === "yes", added: String(r[0]).indexOf("new:") === 0,
+        clientFirst: String(r[13]), clientLast: String(r[14]), service: String(r[15]) };
     });
 }
 

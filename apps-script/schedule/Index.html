@@ -175,6 +175,11 @@ table.grid { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .shift.edited { border-left-color: var(--warn); }
 .edited-tag { display: inline-block; margin-left: 6px; font-size: .65rem; font-weight: 700; background: var(--warn-bg); color: var(--warn); border-radius: 999px; padding: 0 6px; vertical-align: 1px; }
 .grid tr.clickable { cursor: pointer; }
+.edited-tag.del { background: var(--accent-soft); color: var(--accent); }
+.shift.deleted, .grid tr.deleted td { opacity: .55; text-decoration: line-through; }
+.shift.deleted .edited-tag, .grid tr.deleted .edited-tag { text-decoration: none; }
+.btn.danger { color: var(--accent); border-color: var(--accent); }
+.filters .btn { flex: none; }
 .grid tr.clickable:hover, .grid tr.clickable:focus-visible { background: var(--accent-soft); outline: none; }
 dialog { border: 0; padding: 0; border-radius: 16px; background: var(--card); color: var(--ink); width: min(460px, calc(100vw - 24px)); box-shadow: 0 10px 40px rgba(0,0,0,.25); }
 dialog::backdrop { background: rgba(15, 20, 26, .5); }
@@ -233,6 +238,8 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
       <div class="filters">
         <input type="search" id="search" placeholder="Filter by client or caregiver" aria-label="Filter by client or caregiver">
         <label class="check small"><input type="checkbox" id="show-internal" checked> On-call &amp; training</label>
+        <label class="check small"><input type="checkbox" id="show-deleted"> Deleted shifts</label>
+        <button type="button" class="btn small" id="add-shift">+ Add shift</button>
       </div>
     </div>
   </header>
@@ -277,6 +284,16 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
       <h2 id="ed-title">Change shift</h2>
       <p class="ed-client" id="ed-client"></p>
       <p class="small muted" id="ed-original"></p>
+      <div id="ed-client-fields">
+        <div class="ed-row">
+          <label>Client first name<input type="text" id="ed-cfirst" list="cfirst-list" autocomplete="off"></label>
+          <label>Client last name<input type="text" id="ed-clast" list="clast-list" autocomplete="off"></label>
+        </div>
+        <label>Service<input type="text" id="ed-service" list="service-list" autocomplete="off" placeholder="e.g. Personal"></label>
+        <datalist id="cfirst-list"></datalist>
+        <datalist id="clast-list"></datalist>
+        <datalist id="service-list"></datalist>
+      </div>
       <label>Date<input type="date" id="ed-date" required></label>
       <div class="ed-row">
         <label>Start time<input type="text" id="ed-start" inputmode="text" autocomplete="off" placeholder="e.g. 9am" required></label>
@@ -297,6 +314,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
         <button type="button" class="btn ghost" id="ed-cancel">Cancel</button>
         <span class="spacer"></span>
         <button type="button" class="btn ghost" id="ed-revert" hidden>Change back to WellSky</button>
+        <button type="button" class="btn ghost danger" id="ed-delete" hidden>Delete shift</button>
       </div>
     </form>
   </dialog>
@@ -489,7 +507,7 @@ window.SCHEDULE_CONFIG = {
 
   // isAdmin: set by the Google Sheet script. Only admins see pay, billing and amounts (for
   // everyone else the script leaves those columns out of the data altogether).
-  var state = { shifts: [], rows: null, edits: {}, fileName: "", view: "week", day: null, search: "", showInternal: true, isAdmin: false };
+  var state = { shifts: [], rows: null, edits: {}, fileName: "", view: "week", day: null, search: "", showInternal: true, showDeleted: false, isAdmin: false };
   function setEdits(list) {
     state.edits = {};
     (list || []).forEach(function (e) { if (e && e.key) state.edits[e.key] = e; });
@@ -660,6 +678,28 @@ window.SCHEDULE_CONFIG = {
     }
     return t;
   }
+  // Per client (by full name): ID, payer, and regular bill rate per service; also each client's
+  // most used service. Used for shifts added on this page.
+  function clientTable(rows, head, get) {
+    var t = {};
+    for (var r = head + 1; r < rows.length; r++) {
+      var row = rows[r] || [];
+      var name = [str(get(row, "CLIENT_FIRST_NAME")), str(get(row, "CLIENT_LAST_NAME"))].filter(Boolean).join(" ").toLowerCase();
+      if (!name) continue;
+      var c = t[name] = t[name] || { id: "", payer: "", rates: {}, count: {} };
+      c.id = c.id || str(get(row, "CLIENT_ID"));
+      c.payer = c.payer || str(get(row, "PAYER_TYPE_NAME")) || str(get(row, "PAYER_NAME"));
+      var bn = str(get(row, "BILL_RATE_NAME")), rate = num(get(row, "BILL_RATE_AMOUNT")), type = str(get(row, "BILL_RATE_TYPE"));
+      var svc = weekendService(bn) || bn;
+      if (!svc) continue;
+      c.count[svc] = (c.count[svc] || 0) + 1;
+      if (rate != null && /hour|visit/i.test(type)) {
+        var regular = weekendService(bn) && /weekend\s*$/i.test(bn) ? rate - WEEKEND_BILL_EXTRA : rate;
+        c.rates[svc.toLowerCase()] = { rate: regular, type: type };
+      }
+    }
+    return t;
+  }
   function shiftKey(clientId, caregiver, start) { return clientId + "|" + caregiver + "|" + start; }
 
   function buildShifts(rows, edits) {
@@ -674,9 +714,40 @@ window.SCHEDULE_CONFIG = {
     function get(row, name) { var i = cols[name]; return i == null ? null : row[i]; }
 
     var rateTable = payRateTable(rows, head, get);
+    var clients = clientTable(rows, head, get);
+    // Shifts added on this page become rows like the export's, so they go through the same steps.
+    var width = rows[head].length;
+    cols.__KEY = width;
+    var all = rows.slice();
+    Object.keys(edits).forEach(function (k) {
+      var e = edits[k];
+      if (!e.added || e.start == null) return;
+      var row = new Array(width + 1).fill(null);
+      function set(name, v) { var i = cols[name]; if (i != null) row[i] = v; }
+      var client = [str(e.clientFirst), str(e.clientLast)].filter(Boolean).join(" ");
+      var cg = [str(e.first), str(e.last)].filter(Boolean).join(" ");
+      var svc = str(e.service);
+      var c = clients[client.toLowerCase()] || {};
+      var bill = c.rates && c.rates[svc.toLowerCase()];
+      var pay = rateTable[cg.toLowerCase() + "|" + svc.toLowerCase()];
+      var utc = function (ms) { return ms == null ? null : new Date(ms).toISOString().replace("T", " ").slice(0, 19); };
+      set("CLIENT_ID", c.id || ""); set("CLIENT_FIRST_NAME", str(e.clientFirst)); set("CLIENT_LAST_NAME", str(e.clientLast));
+      set("CAREGIVER_FIRST_NAME", str(e.first)); set("CAREGIVER_LAST_NAME", str(e.last));
+      set("CLOCK_IN_DATE", utc(e.start)); set("CLOCK_OUT_DATE", utc(e.end));
+      set("SERVICE_HOURS", e.end == null ? null : Math.round((e.end - e.start) / 36000) / 100);
+      set("BILL_RATE_NAME", svc); set("PAY_RATE_NAME", svc);
+      set("BILL_RATE_TYPE", bill ? bill.type : "hourly"); set("BILL_RATE_AMOUNT", bill ? bill.rate : null);
+      set("PAY_RATE_TYPE", "hourly"); set("PAY_RATE_AMOUNT", pay == null ? null : pay);
+      set("PAYER_TYPE_NAME", c.payer || null);
+      row[width] = k;
+      row.__notes = [bill ? "" : "No " + svc + " bill rate on file for " + client + ".",
+        pay != null ? "" : "No " + svc + " pay rate on file for " + cg + "."].filter(Boolean).join(" ");
+      all.push(row);
+    });
     var out = [];
-    for (var r = head + 1; r < rows.length; r++) {
-      var row = rows[r] || [];
+    for (var r = head + 1; r < all.length; r++) {
+      var row = all[r] || [];
+      var addedKey = row[width] || null;
       var start = parseUtc(get(row, "CLOCK_IN_DATE"));
       if (start == null) continue;
       var end = parseUtc(get(row, "CLOCK_OUT_DATE"));
@@ -692,10 +763,10 @@ window.SCHEDULE_CONFIG = {
       if (billAmt == null) billAmt = amountFor(billType, billRate, hours);
       var payName = str(get(row, "PAY_RATE_NAME"));
       var origCaregiver = caregiver || "(no caregiver)";
-      var key = shiftKey(str(get(row, "CLIENT_ID")) || client, origCaregiver, start);
+      var key = addedKey || shiftKey(str(get(row, "CLIENT_ID")) || client, origCaregiver, start);
       var origStart = start, origEnd = end;
-      var edit = edits[key], payNote = "";
-      if (edit && edit.start != null) {
+      var edit = edits[key], payNote = addedKey ? row.__notes : "";
+      if (edit && edit.start != null && !addedKey && !edit.deleted) {
         start = edit.start; end = edit.end;
         hours = end == null ? null : Math.round((end - start) / 36000) / 100;
         billAmt = null; // worked out again from the new hours
@@ -718,7 +789,10 @@ window.SCHEDULE_CONFIG = {
         }
       }
       var base = {
-        key: key, edit: edit || null, origStart: origStart, origEnd: origEnd, origCaregiver: origCaregiver,
+        key: key, edit: edit || null, added: !!addedKey, deleted: !!(edit && edit.deleted),
+        clientFirst: str(get(row, "CLIENT_FIRST_NAME")), clientLast: str(get(row, "CLIENT_LAST_NAME")),
+        service: weekendService(str(get(row, "BILL_RATE_NAME")) || payName) || str(get(row, "BILL_RATE_NAME")) || payName,
+        origStart: origStart, origEnd: origEnd, origCaregiver: origCaregiver,
         origFirst: origFirst, origLast: origLast, cgFirst: cgFirst, cgLast: cgLast,
         fullStart: start, fullEnd: end, payNote: payNote,
         client: client || "(no client)", clientId: str(get(row, "CLIENT_ID")),
@@ -742,10 +816,11 @@ window.SCHEDULE_CONFIG = {
         sh.startMin = l.hour * 60 + l.minute;
         sh.endMin = le ? (le.day !== l.day ? 24 * 60 : le.hour * 60 + le.minute) : null;
         applyWeekendRates(sh, WEEKEND_DAYS.indexOf(weekday(l.day)) >= 0);
+        if (sh.added) sh.payAdjusted = sh.billAdjusted = false; // not WellSky's, so nothing to flag
         out.push(sh);
       });
     }
-    if (!out.length) throw new Error("The file has no shifts with a clock-in time.");
+    if (out.length === 0) throw new Error("The file has no shifts with a clock-in time.");
     out.sort(function (a, b) { return a.start - b.start || a.client.localeCompare(b.client); });
     return out;
   }
@@ -763,6 +838,7 @@ window.SCHEDULE_CONFIG = {
   // ---------- filtering ----------
   function visible(s) {
     if (!state.showInternal && s.internal) return false;
+    if (s.deleted && !state.showDeleted) return false;
     if (state.search) {
       var q = state.search.toLowerCase();
       if (s.client.toLowerCase().indexOf(q) < 0 && s.caregiver.toLowerCase().indexOf(q) < 0) return false;
@@ -778,6 +854,7 @@ window.SCHEDULE_CONFIG = {
     return state.shifts.filter(function (s) { return s.day >= from && s.day <= to && visible(s); });
   }
   function totals(list) {
+    list = list.filter(function (s) { return !s.deleted; });
     var t = { n: list.length, hours: 0, bill: 0, pay: 0 };
     list.forEach(function (s) { t.hours += s.hours || 0; t.bill += s.billAmt || 0; t.pay += s.payAmt || 0; });
     return t;
@@ -825,6 +902,10 @@ window.SCHEDULE_CONFIG = {
     clear($("week-view")).append(grid);
   }
 
+  function tagFor(s) {
+    var t = s.deleted ? "Deleted" : s.added ? "Added" : s.edit ? "Edited" : "";
+    return t && h("span", { class: "edited-tag" + (s.deleted ? " del" : ""), text: t });
+  }
   var ADJ_NOTE = ". * Changed from WellSky's rate: weekend rate only for Saturday and Sunday hours.";
   function timeRange(s) {
     if (s.end == null) return s.startLabel + " – (no clock-out)";
@@ -833,12 +914,12 @@ window.SCHEDULE_CONFIG = {
 
   function shiftCard(s) {
     return h("div", {
-      class: "shift" + (s.internal ? " internal" : "") + (s.end == null ? " open" : "") + (s.edit ? " edited" : ""),
+      class: "shift" + (s.internal ? " internal" : "") + (s.end == null ? " open" : "") + (s.edit ? " edited" : "") + (s.deleted ? " deleted" : ""),
       role: "button", tabindex: "0", title: "Click to change the time or caregiver",
       onclick: function () { openEditor(s); },
       onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openEditor(s); } }
     },
-      h("div", { class: "sh-time", text: timeRange(s) }, s.edit && h("span", { class: "edited-tag", text: "Edited" })),
+      h("div", { class: "sh-time", text: timeRange(s) }, tagFor(s)),
       h("div", { class: "sh-client", text: s.client }),
       h("div", { class: "sh-cg", text: s.caregiver }),
       h("div", { class: "sh-meta" },
@@ -870,12 +951,12 @@ window.SCHEDULE_CONFIG = {
       }))),
       h("tbody", null, list.map(function (s) {
         return h("tr", {
-          class: "clickable" + (s.internal ? " internal" : "") + (s.end == null ? " open" : ""),
+          class: "clickable" + (s.deleted ? " deleted" : "") + (s.internal ? " internal" : "") + (s.end == null ? " open" : ""),
           tabindex: "0", title: "Click to change the time or caregiver",
           onclick: function () { openEditor(s); },
           onkeydown: function (e) { if (e.key === "Enter") openEditor(s); }
         },
-          h("td", { class: "nowrap" }, timeRange(s), s.edit && h("span", { class: "edited-tag", text: "Edited" })),
+          h("td", { class: "nowrap" }, timeRange(s), tagFor(s)),
           h("td", { class: "strong", text: s.client }),
           h("td", { text: s.caregiver }),
           h("td", { text: serviceName(s) }),
@@ -955,13 +1036,13 @@ window.SCHEDULE_CONFIG = {
   }
 
   function billingGroups(list) {
-    return groupBy(list.filter(function (s) { return !s.internal; }), function (s) { return s.client; }, function (s) {
+    return groupBy(list.filter(function (s) { return !s.internal && !s.deleted; }), function (s) { return s.client; }, function (s) {
       var rate = rateLabel(s.billType, s.billRate);
       return { key: s.billName + "|" + rate, service: s.billName || "(no bill rate)", rate: rate, amt: s.billAmt };
     });
   }
   function payGroups(list) {
-    return groupBy(list, function (s) { return s.caregiver; }, function (s) {
+    return groupBy(list.filter(function (s) { return !s.deleted; }), function (s) { return s.caregiver; }, function (s) {
       var rate = rateLabel(s.payType, s.payRate);
       return { key: s.payName + "|" + rate, service: s.payName || "(no pay rate)", rate: rate, amt: s.payAmt };
     });
@@ -1098,36 +1179,67 @@ window.SCHEDULE_CONFIG = {
   }
 
   var editing = null;
+  function fillList(id, values) {
+    var dl = clear($(id));
+    Object.keys(values).filter(Boolean).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) { dl.append(h("option", { value: n })); });
+  }
+  function setVal(id, v) { $(id).value = v == null ? "" : v; }
+  // s = the shift to change, or null to add a new one.
   function openEditor(s) {
     editing = s;
-    var l = local(s.fullStart);
-    $("ed-client").textContent = s.client;
-    $("ed-date").value = l.day;
-    $("ed-start").value = timeText(l.hour * 60 + l.minute);
-    if (s.fullEnd != null) { var le = local(s.fullEnd); $("ed-end").value = timeText(le.hour * 60 + le.minute); }
-    else $("ed-end").value = "";
-    $("ed-first").value = s.cgFirst || "";
-    $("ed-last").value = s.cgLast || "";
-    $("ed-original").textContent = "WellSky: " + fullRange(s.origStart, s.origEnd) + ", " + s.origCaregiver;
-    $("ed-who").textContent = s.edit ? "Changed by " + s.edit.by + (s.edit.at ? " on " + new Date(s.edit.at).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" }) : "") + "." : "";
-    $("ed-note").textContent = state.isAdmin && s.payNote ? s.payNote : "";
-    $("ed-revert").hidden = !s.edit;
+    var adding = !s, clientEditable = adding || s.added;
+    $("ed-title").textContent = adding ? "Add shift" : s.deleted ? "Deleted shift" : "Change shift";
+    $("ed-client").textContent = clientEditable ? "" : s.client;
+    $("ed-client").hidden = clientEditable;
+    $("ed-client-fields").hidden = !clientEditable;
+    var day = adding ? (state.day || todayKey()) : local(s.fullStart).day;
+    $("ed-date").value = day;
+    if (adding) { setVal("ed-start", ""); setVal("ed-end", ""); setVal("ed-first", ""); setVal("ed-last", ""); setVal("ed-cfirst", ""); setVal("ed-clast", ""); setVal("ed-service", ""); }
+    else {
+      var l = local(s.fullStart);
+      $("ed-start").value = timeText(l.hour * 60 + l.minute);
+      if (s.fullEnd != null) { var le = local(s.fullEnd); $("ed-end").value = timeText(le.hour * 60 + le.minute); }
+      else $("ed-end").value = "";
+      setVal("ed-first", s.cgFirst); setVal("ed-last", s.cgLast);
+      setVal("ed-cfirst", s.clientFirst); setVal("ed-clast", s.clientLast); setVal("ed-service", s.service);
+    }
+    $("ed-original").textContent = !adding && !s.added ? "WellSky: " + fullRange(s.origStart, s.origEnd) + ", " + s.origCaregiver : "";
+    var e = s && s.edit;
+    $("ed-who").textContent = e ? (s.deleted ? "Deleted" : s.added ? "Added" : "Changed") + " by " + e.by +
+      (e.at ? " on " + new Date(e.at).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" }) : "") + "." : "";
+    $("ed-note").textContent = state.isAdmin && s && s.payNote ? s.payNote : "";
+    $("ed-revert").hidden = !(s && s.edit && !s.added);
+    $("ed-revert").textContent = s && s.deleted ? "Restore shift" : "Change back to WellSky";
+    $("ed-delete").hidden = !s || s.deleted;
+    $("ed-delete").textContent = "Delete shift";
+    $("ed-delete").dataset.sure = "";
     $("ed-error").hidden = true;
-    var firsts = {}, lasts = {};
+    var f = {}, la = {}, cf = {}, cl = {}, sv = {};
     state.shifts.forEach(function (x) {
-      if (x.cgFirst) firsts[x.cgFirst] = 1;
-      if (x.cgLast) lasts[x.cgLast] = 1;
-      if (x.origFirst) firsts[x.origFirst] = 1;
-      if (x.origLast) lasts[x.origLast] = 1;
+      f[x.cgFirst] = f[x.origFirst] = 1; la[x.cgLast] = la[x.origLast] = 1;
+      cf[x.clientFirst] = 1; cl[x.clientLast] = 1; sv[x.service] = 1;
     });
-    [["first-list", firsts], ["last-list", lasts]].forEach(function (p) {
-      var dl = clear($(p[0]));
-      Object.keys(p[1]).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) { dl.append(h("option", { value: n })); });
-    });
+    fillList("first-list", f); fillList("last-list", la); fillList("cfirst-list", cf); fillList("clast-list", cl); fillList("service-list", sv);
     updatePreview();
     $("editor").showModal();
-    $("ed-start").focus();
-    $("ed-start").select();
+    var first = clientEditable && adding ? $("ed-cfirst") : $("ed-start");
+    first.focus(); first.select();
+  }
+  // Picking a client first name that only one client has fills in the last name and their usual service.
+  function fillClient() {
+    var f = $("ed-cfirst").value.trim().toLowerCase();
+    if (!f) return;
+    var lasts = {};
+    state.shifts.forEach(function (x) { if (x.clientFirst && x.clientFirst.toLowerCase() === f) lasts[x.clientLast] = 1; });
+    var k = Object.keys(lasts);
+    if (k.length === 1) { $("ed-clast").value = k[0]; fillService(); }
+  }
+  function fillService() {
+    var name = ($("ed-cfirst").value.trim() + " " + $("ed-clast").value.trim()).toLowerCase();
+    var count = {};
+    state.shifts.forEach(function (x) { if (x.client.toLowerCase() === name && !x.added && x.service) count[x.service] = (count[x.service] || 0) + 1; });
+    var best = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; })[0];
+    if (best && !$("ed-service").value.trim()) $("ed-service").value = best;
   }
   // Picking a first name that only one caregiver has fills in their last name.
   function fillLastName() {
@@ -1144,7 +1256,7 @@ window.SCHEDULE_CONFIG = {
   function edError(msg) { var el = $("ed-error"); el.textContent = msg; el.hidden = !msg; }
   async function saveEditor(e) {
     e.preventDefault();
-    var s = editing; if (!s) return;
+    var s = editing;
     var t = readTimes();
     if (t.error) return edError(t.error);
     var start = t.start, end = t.end;
@@ -1152,6 +1264,13 @@ window.SCHEDULE_CONFIG = {
     var first = $("ed-first").value.trim(), last = $("ed-last").value.trim();
     if (!first && !last) return edError("Enter the caregiver's name.");
     var cg = [first, last].filter(Boolean).join(" ");
+    if (!s || s.added) {
+      var cFirst = $("ed-cfirst").value.trim(), cLast = $("ed-clast").value.trim(), svc = $("ed-service").value.trim();
+      if (!cFirst && !cLast) return edError("Enter the client's name.");
+      if (!svc) return edError("Enter the service (e.g. Personal or Homemaker).");
+      return runEdit("saveEdit", { key: s ? s.key : "", added: true, clientFirst: cFirst, clientLast: cLast, service: svc,
+        client: [cFirst, cLast].filter(Boolean).join(" "), first: first, last: last, caregiver: cg, start: start, end: end });
+    }
     if (start === s.origStart && end === s.origEnd && cg.toLowerCase() === s.origCaregiver.toLowerCase()) {
       return s.edit ? revertEditor() : $("editor").close();
     }
@@ -1160,6 +1279,16 @@ window.SCHEDULE_CONFIG = {
   }
   async function revertEditor() {
     if (editing) await runEdit("deleteEdit", editing.key);
+  }
+  // Two clicks: the first asks "Click again to delete".
+  async function deleteShift() {
+    var s = editing, b = $("ed-delete");
+    if (!s) return;
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Click again to delete"; return; }
+    if (s.added) return runEdit("deleteEdit", s.key);
+    await runEdit("saveEdit", { key: s.key, deleted: true, client: s.client, origCaregiver: s.origCaregiver,
+      origStart: s.origStart, origEnd: s.origEnd, first: s.origFirst, last: s.origLast, caregiver: s.origCaregiver,
+      start: s.origStart, end: s.origEnd });
   }
   async function runEdit(fn, arg) {
     var btns = document.querySelectorAll("#editor button");
@@ -1182,6 +1311,9 @@ window.SCHEDULE_CONFIG = {
     $(id).addEventListener("blur", function () { var m = parseTime($(id).value); if (m != null) $(id).value = timeText(m); });
   });
   $("ed-revert").addEventListener("click", revertEditor);
+  $("ed-delete").addEventListener("click", deleteShift);
+  $("ed-cfirst").addEventListener("input", fillClient);
+  $("ed-clast").addEventListener("change", fillService);
   $("ed-cancel").addEventListener("click", function () { $("editor").close(); });
 
   // ---------- CSV download ----------
@@ -1310,6 +1442,8 @@ window.SCHEDULE_CONFIG = {
   $("date-pick").addEventListener("change", function (e) { if (e.target.value) { state.day = e.target.value; render(); } });
   $("search").addEventListener("input", function (e) { state.search = e.target.value.trim(); render(); });
   $("show-internal").addEventListener("change", function (e) { state.showInternal = e.target.checked; render(); });
+  $("show-deleted").addEventListener("change", function (e) { state.showDeleted = e.target.checked; render(); });
+  $("add-shift").addEventListener("click", function () { openEditor(null); });
   $("billing-csv").addEventListener("click", function () { exportGroups("billing"); });
   $("pay-csv").addEventListener("click", function () { exportGroups("pay"); });
   document.addEventListener("keydown", function (e) {

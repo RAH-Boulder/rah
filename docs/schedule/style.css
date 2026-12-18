@@ -9,3 +9,5 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 syste
 h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
 .small { font-size: .875rem; }
 .muted { color: var(--muted); }
+.btn { display: inline-block; background: #b5303a; color: #fff; font-weight: 600; text-decoration: none; padding: 12px 20px; border-radius: 10px; }
+.btn:focus-visible { outline: 2px solid #b5303a; outline-offset: 2px; }

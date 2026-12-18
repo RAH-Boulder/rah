@@ -5,5 +5,6 @@ signed in with a seniorcareboulder.com Google account can open it. Its code is i
 `apps-script/schedule/` and the setup steps are in `apps-script/README.md` ("Shift schedule
 (Google-hosted)").
 
-This folder only holds a short "this page has moved" notice. No schedule data is stored in
+This folder only holds a short notice with a **Sign in with Google** button that opens the
+web app. No schedule data is stored in
 this repository.

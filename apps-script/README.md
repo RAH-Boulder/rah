@@ -291,6 +291,12 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
 - Weekend rates apply only to hours on Saturday and Sunday (Mountain Time): a shift crossing
   midnight is split, and for Personal and Homemaker each part gets the regular or weekend
   rate by its day (pay +$2/hr, bill +$3/hr; settings at the top of the page's script).
+- **Changing a shift:** anyone with access can click a shift (week or day view) to change its
+  start time, end time or caregiver. Changes go in the **Edits** tab (with who and when) and
+  are marked **Edited** on the page; **Change back to WellSky** undoes one. They're matched to
+  the WellSky shift by client ID, original caregiver and original clock-in time, so they stay
+  in place when a newer export is loaded. Hours are worked out from the new times, and pay
+  uses the new caregiver's rate for that service from the export.
 - The schedule is kept in the sheet's **Shifts** tab. Only the admin can click **Load new
   export** and pick the latest WellSky .xlsx (or .csv): it replaces what's saved, and
   everyone sees the new one when they open or reload the page. A file without the WellSky

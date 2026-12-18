@@ -8,8 +8,12 @@
  * (or anyone not signed in) is turned away. Only ADMIN_EMAILS see pay rates, bill rates and
  * amounts, and only they can load a new export: for everyone else those columns are removed
  * here, before the data is sent to their browser. The schedule is kept in the "Shifts" tab of the Google Sheet this script
- * is attached to; loading a new export on the page replaces it. Nothing leaves your Google
- * Workspace.
+ * is attached to; loading a new export on the page replaces it.
+ *
+ * Anyone with access can change a shift's start/end time and caregiver. Changes are kept in
+ * the "Edits" tab (with who and when), matched to the WellSky shift by client ID, original
+ * caregiver and original clock-in time, so they stay in place when a newer export is loaded.
+ * Nothing leaves your Google Workspace.
  *
  * Files in this Apps Script project: Code.gs (this file) and Index.html (the page).
  * Deploy as a web app with Execute as: Me, Who has access: Anyone within seniorcareboulder.com.
@@ -27,6 +31,9 @@ const MONEY_COLUMNS = ["BILL_RATE_AMOUNT", "BILL_AMOUNT", "PAY_RATE_AMOUNT", "PA
   "BILL_RATE_TYPE", "PAY_RATE_TYPE"];
 
 const SHIFTS_TAB = "Shifts";
+const EDITS_TAB = "Edits";
+const EDIT_HEADERS = ["Key", "Client", "Original caregiver", "Original start (UTC)", "Original end (UTC)",
+  "New caregiver", "New start (UTC)", "New end (UTC)", "Edited by", "Edited at"];
 const MAX_ROWS = 50000;
 
 // ---------- The page ----------
@@ -57,7 +64,7 @@ function getSchedule() {
   requireAllowed_();
   const isAdmin = isAdmin_();
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHIFTS_TAB);
-  if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, rows: null };
+  if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, rows: null, edits: [] };
   const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
   // Dates typed or imported into the sheet come back as the wall-clock time that was in the
@@ -75,7 +82,7 @@ function getSchedule() {
     for (let r = 0; r < rows.length; r++) rows[r] = keep.map(function (i) { return rows[r][i]; });
   }
   const props = PropertiesService.getScriptProperties();
-  return { isAdmin: isAdmin, fileName: props.getProperty("fileName") || SHIFTS_TAB + " tab", savedAt: props.getProperty("savedAt") || "", rows: rows };
+  return { isAdmin: isAdmin, fileName: props.getProperty("fileName") || SHIFTS_TAB + " tab", savedAt: props.getProperty("savedAt") || "", rows: rows, edits: readEdits_() };
 }
 
 /** Replaces the Shifts tab with a newly loaded export. */
@@ -114,6 +121,78 @@ function saveSchedule(fileName, rows) {
     lock.releaseLock();
   }
   return { ok: true, savedAt: new Date().toISOString() };
+}
+
+/**
+ * Saves a change to one shift: { key, client, origCaregiver, origStart, origEnd, caregiver,
+ * start, end } (times as UTC milliseconds). Returns the full list of edits.
+ */
+function saveEdit(e) {
+  requireAllowed_();
+  if (!e || typeof e.key !== "string" || !e.key || e.key.length > 300) throw new Error("Missing shift.");
+  const start = Number(e.start), end = e.end == null || e.end === "" ? null : Number(e.end);
+  if (!isFinite(start)) throw new Error("Missing start time.");
+  if (end != null && (!isFinite(end) || end <= start)) throw new Error("The end time must be after the start time.");
+  if (end != null && end - start > 24 * 3600000) throw new Error("A shift can't be longer than 24 hours.");
+  const caregiver = String(e.caregiver || "").trim().slice(0, 120);
+  if (!caregiver) throw new Error("Enter a caregiver.");
+  const iso = function (ms) { return ms == null || ms === "" || !isFinite(Number(ms)) ? "" : new Date(Number(ms)).toISOString(); };
+  const row = [e.key, String(e.client || "").slice(0, 120), String(e.origCaregiver || "").slice(0, 120),
+    iso(e.origStart), iso(e.origEnd), caregiver, iso(start), iso(end), currentEmail_(), new Date().toISOString()];
+  withEdits_(function (sh, keys) {
+    const i = keys.indexOf(e.key);
+    const range = i >= 0 ? sh.getRange(i + 2, 1, 1, EDIT_HEADERS.length) : sh.getRange(sh.getLastRow() + 1, 1, 1, EDIT_HEADERS.length);
+    range.setNumberFormat("@").setValues([row]);
+  });
+  return readEdits_();
+}
+
+/** Undoes the change to one shift (back to what WellSky has). Returns the full list of edits. */
+function deleteEdit(key) {
+  requireAllowed_();
+  withEdits_(function (sh, keys) {
+    const i = keys.indexOf(String(key));
+    if (i >= 0) sh.deleteRow(i + 2);
+  });
+  return readEdits_();
+}
+
+function editsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(EDITS_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(EDITS_TAB);
+    sh.getRange(1, 1, 1, EDIT_HEADERS.length).setValues([EDIT_HEADERS]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function withEdits_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = editsSheet_();
+    const n = sh.getLastRow() - 1;
+    const keys = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    fn(sh, keys);
+  } finally {
+    lock.releaseLock();
+  }
+}
+function readEdits_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EDITS_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const ms = function (v) {
+    if (v instanceof Date) return v.getTime();
+    const t = Date.parse(String(v || ""));
+    return isNaN(t) ? null : t;
+  };
+  return sh.getRange(2, 1, sh.getLastRow() - 1, EDIT_HEADERS.length).getValues()
+    .filter(function (r) { return r[0]; })
+    .map(function (r) {
+      return { key: String(r[0]), caregiver: String(r[5]), start: ms(r[6]), end: ms(r[7]),
+        by: String(r[8]), at: r[9] instanceof Date ? r[9].toISOString() : String(r[9]) };
+    });
 }
 
 // ---------- Helpers ----------

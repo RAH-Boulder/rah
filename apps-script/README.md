@@ -306,7 +306,7 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   **OT 2 h**, the pay amount includes it, and **Pay by caregiver** lists it on its own
   "– overtime" line at 1.5× the rate.
 - **Clock in / clock out:** anyone with access can click a shift. Clock-in and clock-out each
-  have a date and time box (filled with the current time) and a button: type whatever time you
+  have a date and time box (filled with the shift's scheduled start and end) and a button: keep it or type whatever time you
   want and click **Clock in** or **Clock out**. Nothing is refused: change the time and click
   again to replace it, or empty the time box and click to take it off.
   Each one goes in the sheet's **Clock** tab with who entered it and when they entered it. Shifts show **In 8:58 AM · Out 1:02 PM**, **Late** when clock-in is more

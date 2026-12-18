@@ -1416,7 +1416,7 @@ window.SCHEDULE_CONFIG = {
     if (k.length === 1) $("ed-last").value = k[0];
   }
   // ---------- clock in / out ----------
-  // Each has its own date and time box (filled with the saved time, or now) and a button that
+  // Each has its own date and time box (filled with the saved time, or the scheduled time) and a button that
   // saves whatever is in them. Clicking again replaces the time; an empty time box clears it.
   function fillClock(prefix, ms) {
     var l = local(ms == null ? Date.now() : ms);
@@ -1436,8 +1436,9 @@ window.SCHEDULE_CONFIG = {
     var fmt = function (ms) { return new Date(ms).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" }); };
     $("ed-clock-who").textContent = [c.in != null ? "Clock-in entered by " + c.inBy + (c.inAt != null ? " on " + fmt(c.inAt) : "") + "." : "",
       c.out != null ? "Clock-out entered by " + c.outBy + (c.outAt != null ? " on " + fmt(c.outAt) : "") + "." : ""].filter(Boolean).join(" ");
-    fillClock("cin", c.in);
-    fillClock("cout", c.out);
+    // Not clocked yet: start with the shift's scheduled start and end, ready to click.
+    fillClock("cin", c.in != null ? c.in : s.fullStart);
+    fillClock("cout", c.out != null ? c.out : s.fullEnd);
     $("clock-in").textContent = c.in != null ? "Save clock-in" : "Clock in";
     $("clock-out").textContent = c.out != null ? "Save clock-out" : "Clock out";
   }

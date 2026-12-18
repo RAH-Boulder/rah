@@ -277,7 +277,9 @@ every shift by time, with the client, the caregiver, the caregiver's **pay rate*
 client's **bill rate**, plus **Billing by client** (every shift for each client: date, time,
 caregiver, service, hours, rate and amount, then the client's total) and **Pay by caregiver**
 (every shift each caregiver worked: date, time, client, hours, rate and pay including any
-overtime, then their total), each with a grand total and **Download CSV**. The export's clock-in/out times are UTC; the page shows them in US
+overtime, then their total), each with a grand total and **Download CSV**. Click any shift in these tables to change its
+times or caregiver: it's the same change box as the schedule, so the schedule and the totals
+update together. The export's clock-in/out times are UTC; the page shows them in US
 Mountain Time (MST/MDT handled automatically) and lists each shift on the day it starts.
 
 It runs **inside your Google Workspace** as an Apps Script web app attached to a Google Sheet.

@@ -1197,10 +1197,16 @@ window.SCHEDULE_CONFIG = {
     groups.forEach(function (g) {
       g.rows.forEach(function (s, i) {
         var r = shiftRow(s, kind);
-        body.append(h("tr", { class: i === 0 ? "group-first" : null },
+        // Click a row to change that shift (same box as the schedule above); the schedule and
+        // these totals update when it's saved.
+        body.append(h("tr", {
+          class: "clickable" + (i === 0 ? " group-first" : ""), tabindex: "0", title: "Click to change this shift's times or caregiver",
+          onclick: function () { openEditor(s); },
+          onkeydown: function (e) { if (e.key === "Enter") openEditor(s); }
+        },
           h("td", { class: "strong", text: i === 0 ? g.name + (bill && g.payer ? " (" + g.payer + ")" : "") : "" }),
           h("td", { class: "nowrap", text: r.date }),
-          h("td", { class: "nowrap", text: r.time }),
+          h("td", { class: "nowrap" }, r.time, tagFor(s)),
           h("td", { text: r.other }),
           h("td", { text: r.service }),
           h("td", { class: "num", text: hrs(r.hours) }),
@@ -1230,14 +1236,14 @@ window.SCHEDULE_CONFIG = {
 
   function renderBilling(list) {
     var groups = shiftGroups(list, "billing");
-    $("billing-sub").textContent = periodText() + ". Hours × bill rate, with weekend rates only for Saturday and Sunday hours. On-call and training shifts are left out.";
+    $("billing-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × bill rate, with weekend rates only for Saturday and Sunday hours. On-call and training shifts are left out.";
     var table = clear($("billing-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No billable shifts." })))); return; }
     table.append.apply(table, shiftTable(groups, "billing"));
   }
   function renderPay(list) {
     var groups = shiftGroups(list, "pay");
-    $("pay-sub").textContent = periodText() + ". Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a shift or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount).";
+    $("pay-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a shift or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount).";
     var table = clear($("pay-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No shifts." })))); return; }
     table.append.apply(table, shiftTable(groups, "pay"));

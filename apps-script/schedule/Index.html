@@ -20,6 +20,8 @@
   --good-bg: #e7f4ec;
   --warn: #8a5a00;
   --warn-bg: #fdf2dc;
+  --clocked-in: #fff1a8;
+  --clocked-out: #c9efd4;
   --shadow: 0 1px 2px rgba(31, 42, 55, .06), 0 2px 8px rgba(31, 42, 55, .05);
 }
 @media (prefers-color-scheme: dark) {
@@ -36,6 +38,8 @@
     --good-bg: #183026;
     --warn: #f0c060;
     --warn-bg: #3a2f17;
+    --clocked-in: #4a4216;
+    --clocked-out: #1d4a30;
     --shadow: none;
   }
 }
@@ -124,6 +128,10 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 .dh-sum { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .shift { border-left: 4px solid var(--accent); background: var(--bg); border-radius: 8px; padding: 6px 8px; margin-top: 6px; font-size: .8rem; line-height: 1.3; }
 .shift.internal { border-left-color: var(--muted); opacity: .8; }
+/* White until clocked in (yellow), then green once clocked out. */
+.shift { background: var(--card); border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.shift.clocked-in, .grid tr.clocked-in td { background: var(--clocked-in); }
+.shift.clocked-out, .grid tr.clocked-out td { background: var(--clocked-out); }
 .shift.open, .tl-bar.open { outline: 1px dashed var(--warn); }
 .sh-time { font-weight: 700; font-variant-numeric: tabular-nums; }
 .sh-client { font-weight: 600; color: var(--ink); }
@@ -174,7 +182,7 @@ table.grid { width: 100%; border-collapse: collapse; font-size: .875rem; }
 
 /* Changing a shift */
 .shift { cursor: pointer; }
-.shift:hover, .shift:focus-visible { background: var(--accent-soft); outline: none; }
+.shift:hover, .shift:focus-visible { box-shadow: 0 0 0 2px var(--accent); outline: none; }
 .shift.edited { border-left-color: var(--warn); }
 .edited-tag { display: inline-block; margin-left: 6px; font-size: .65rem; font-weight: 700; background: var(--warn-bg); color: var(--warn); border-radius: 999px; padding: 0 6px; vertical-align: 1px; }
 .grid tr.clickable { cursor: pointer; }
@@ -1042,10 +1050,15 @@ window.SCHEDULE_CONFIG = {
     return null;
   }
 
+  // "clocked-out" (green) once there's a clock-out, "clocked-in" (yellow) once clocked in, else "".
+  function clockClass(s) {
+    var c = !s.deleted && state.clocks[s.key];
+    return !c ? "" : c.out != null ? " clocked-out" : c.in != null ? " clocked-in" : "";
+  }
   function shiftCard(s) {
     var cs = clockStatus(s);
     return h("div", {
-      class: "shift" + (s.internal ? " internal" : "") + (s.end == null ? " open" : "") + (s.edit ? " edited" : "") + (s.deleted ? " deleted" : ""),
+      class: "shift" + clockClass(s) + (s.internal ? " internal" : "") + (s.end == null ? " open" : "") + (s.edit ? " edited" : "") + (s.deleted ? " deleted" : ""),
       role: "button", tabindex: "0", title: "Click to clock in or out, or to change the time or caregiver",
       onclick: function () { openEditor(s); },
       onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openEditor(s); } }
@@ -1085,7 +1098,7 @@ window.SCHEDULE_CONFIG = {
       h("tbody", null, list.map(function (s) {
         var cs = clockStatus(s);
         return h("tr", {
-          class: "clickable" + (s.deleted ? " deleted" : "") + (s.internal ? " internal" : "") + (s.end == null ? " open" : ""),
+          class: "clickable" + clockClass(s) + (s.deleted ? " deleted" : "") + (s.internal ? " internal" : "") + (s.end == null ? " open" : ""),
           tabindex: "0", title: "Click to clock in or out, or to change the time or caregiver",
           onclick: function () { openEditor(s); },
           onkeydown: function (e) { if (e.key === "Enter") openEditor(s); }

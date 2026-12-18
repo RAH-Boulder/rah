@@ -311,7 +311,8 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   again to replace it, or empty the time box and click to take it off.
   Each one goes in the sheet's **Clock** tab with who entered it and when they entered it. Shifts show **In 8:58 AM · Out 1:02 PM**, **Late** when clock-in is more
   than 10 minutes after the start (`LATE_MINUTES`), and **Not clocked in** in red for shifts
-  that have started today without one. The day view has a **Clock in / out** column. Pay and billing still use the scheduled
+  that have started today without one. Shift boxes (and day-view rows) are white until clocked in, **yellow** once clocked in,
+  and **green** once clocked out. The day view has a **Clock in / out** column. Pay and billing still use the scheduled
   times. The page checks for new clock-ins every 2 minutes.
 - **Changing a shift:** anyone with access can click a shift (week or day view) to change its
   date, start and end time (typed, e.g. 9am or 9:30pm; an end before the start is the next

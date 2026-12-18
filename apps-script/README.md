@@ -274,8 +274,10 @@ same URL.
 
 The Shift Schedule page shows the WellSky scheduling export by **week** and by **day**:
 every shift by time, with the client, the caregiver, the caregiver's **pay rate** and the
-client's **bill rate**, plus **Billing by client** and **Pay by caregiver** totals (each with
-**Download CSV**). The export's clock-in/out times are UTC; the page shows them in US
+client's **bill rate**, plus **Billing by client** (every shift for each client: date, time,
+caregiver, service, hours, rate and amount, then the client's total) and **Pay by caregiver**
+(every shift each caregiver worked: date, time, client, hours, rate and pay including any
+overtime, then their total), each with a grand total and **Download CSV**. The export's clock-in/out times are UTC; the page shows them in US
 Mountain Time (MST/MDT handled automatically) and lists each shift on the day it starts.
 
 It runs **inside your Google Workspace** as an Apps Script web app attached to a Google Sheet.

@@ -169,7 +169,8 @@ table.grid { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .grid tr.subtotal td { font-weight: 600; background: var(--bg); }
 .grid tr.subtotal td:first-child { text-align: right; }
 .grid tfoot td { font-weight: 700; border-top: 2px solid var(--line); border-bottom: 0; }
-#billing-table tbody tr:not(.subtotal) td:not(:first-child), #pay-table tbody tr:not(.subtotal) td:not(:first-child) { border-bottom-color: transparent; }
+#billing-table tbody tr:not(.subtotal) td:first-child, #pay-table tbody tr:not(.subtotal) td:first-child { border-bottom-color: transparent; }
+.grid tr.subtotal td { border-bottom: 2px solid var(--line); }
 
 /* Changing a shift */
 .shift { cursor: pointer; }
@@ -1149,76 +1150,73 @@ window.SCHEDULE_CONFIG = {
   }
 
   // Groups shifts by a key, then by rate, for the billing and pay tables.
-  function groupBy(list, who, rateKey) {
+  // Billing (by client) and pay (by caregiver): every shift, then a total per person.
+  // kind "billing" leaves out on-call/training; a shift that crosses midnight is two rows
+  // (each day can have its own rate).
+  function shiftGroups(list, kind) {
+    var bill = kind === "billing";
     var map = {};
     list.forEach(function (s) {
-      var k = who(s);
-      var g = map[k] = map[k] || { name: k, payer: s.payer, lines: {}, hours: 0, amt: 0, n: 0 };
-      var rk = rateKey(s);
-      var l = g.lines[rk.key] = g.lines[rk.key] || { service: rk.service, rate: rk.rate, n: 0, hours: 0, amt: 0 };
-      if (!s.noCount) { l.n++; g.n++; }
-      l.hours += s.hours || 0; l.amt += rk.amt || 0;
-      g.hours += s.hours || 0; g.amt += rk.amt || 0;
+      if (s.deleted || (bill && s.internal)) return;
+      var name = bill ? s.client : s.caregiver;
+      var g = map[name] = map[name] || { name: name, payer: s.payer, rows: [], keys: {}, hours: 0, amt: 0, ot: 0 };
       if (g.payer !== s.payer) g.payer = "Mixed";
+      g.rows.push(s);
+      g.keys[s.key] = 1;
+      g.hours += s.hours || 0;
+      g.amt += (bill ? s.billAmt : s.payAmt) || 0;
+      if (!bill) g.ot += s.otHours || 0;
     });
-    return Object.keys(map).sort(function (a, b) { return a.localeCompare(b); }).map(function (k) {
+    return Object.keys(map).sort(function (x, y) { return x.localeCompare(y); }).map(function (k) {
       var g = map[k];
-      g.lines = Object.keys(g.lines).sort().map(function (x) { return g.lines[x]; });
+      g.n = Object.keys(g.keys).length;
+      g.rows.sort(function (x, y) { return x.start - y.start; });
       return g;
     });
   }
-
-  function billingGroups(list) {
-    return groupBy(list.filter(function (s) { return !s.internal && !s.deleted; }), function (s) { return s.client; }, function (s) {
-      var rate = rateLabel(s.billType, s.billRate);
-      return { key: s.billName + "|" + rate, service: s.billName || "(no bill rate)", rate: rate, amt: s.billAmt };
-    });
+  function shiftRow(s, kind) {
+    var bill = kind === "billing";
+    return {
+      date: prettyDay(s.day), day: s.day,
+      time: s.startLabel + " – " + (s.end == null ? "(no clock-out)" : s.endLabel),
+      other: bill ? s.caregiver : s.client,
+      service: bill ? (s.billName || s.service) : (s.payName || s.service),
+      hours: s.hours,
+      rate: bill ? rateLabel(s.billType, s.billRate) : rateLabel(s.payType, s.payRate),
+      amt: bill ? s.billAmt : s.payAmt,
+      ot: bill ? 0 : (s.otHours || 0)
+    };
   }
-  function payGroups(list) {
-    // Overtime hours get their own line at time and a half.
-    var items = [];
-    list.forEach(function (s) {
-      if (s.deleted) return;
-      if (!(s.otPay > 0)) return items.push(s);
-      items.push(Object.assign({}, s, { hours: s.hours - s.otHours, payAmt: s.payAmt - s.otPay }));
-      items.push(Object.assign({}, s, { noCount: true, hours: s.otHours, payAmt: s.otPay, payRate: s.payRate * 1.5,
-        payName: (s.payName || "") + " – overtime" }));
-    });
-    return groupBy(items, function (s) { return s.caregiver; }, function (s) {
-      var rate = rateLabel(s.payType, s.payRate);
-      return { key: s.payName + "|" + rate, service: s.payName || "(no pay rate)", rate: rate, amt: s.payAmt };
-    });
-  }
-
-  function groupTable(groups, firstCol, withPayer, amtLabel) {
-    var head = [firstCol].concat(withPayer ? ["Payer"] : [], ["Service", "Rate", "Shifts", "Hours", amtLabel]);
-    var numFrom = head.length - 3;
+  function shiftTable(groups, kind) {
+    var bill = kind === "billing";
+    var head = [bill ? "Client" : "Caregiver", "Date", "Time", bill ? "Caregiver" : "Client", "Service", "Hours", "Rate", bill ? "Bill amount" : "Pay amount"];
     var body = h("tbody");
     var grand = { n: 0, hours: 0, amt: 0 };
     groups.forEach(function (g) {
-      g.lines.forEach(function (l, i) {
-        var first = i === 0;
-        body.append(h("tr", { class: first ? "group-first" : null },
-          h("td", { class: "strong", text: first ? g.name : "" }),
-          withPayer ? h("td", { text: first ? g.payer : "" }) : null,
-          h("td", { text: l.service }), h("td", { class: "nowrap", text: l.rate }),
-          h("td", { class: "num", text: String(l.n) }), h("td", { class: "num", text: hrs(l.hours) }),
-          h("td", { class: "num", text: money(l.amt) })));
+      g.rows.forEach(function (s, i) {
+        var r = shiftRow(s, kind);
+        body.append(h("tr", { class: i === 0 ? "group-first" : null },
+          h("td", { class: "strong", text: i === 0 ? g.name + (bill && g.payer ? " (" + g.payer + ")" : "") : "" }),
+          h("td", { class: "nowrap", text: r.date }),
+          h("td", { class: "nowrap", text: r.time }),
+          h("td", { text: r.other }),
+          h("td", { text: r.service }),
+          h("td", { class: "num", text: hrs(r.hours) }),
+          h("td", { class: "num", text: r.rate }),
+          h("td", { class: "num", title: r.ot ? otText(s) : null, text: money(r.amt) + (r.ot ? " (incl. OT " + hrs(r.ot) + " h)" : "") })));
       });
-      if (g.lines.length > 1) {
-        body.append(h("tr", { class: "subtotal" },
-          h("td", { colspan: String(numFrom), text: g.name + " total" }),
-          h("td", { class: "num", text: String(g.n) }), h("td", { class: "num", text: hrs(g.hours) }),
-          h("td", { class: "num", text: money(g.amt) })));
-      }
+      body.append(h("tr", { class: "subtotal" },
+        h("td", { colspan: "5", text: g.name + " total (" + g.n + " shift" + (g.n === 1 ? "" : "s") + ")" }),
+        h("td", { class: "num", text: hrs(g.hours) }), h("td", { class: "num", text: g.ot ? "OT " + hrs(g.ot) + " h" : "" }),
+        h("td", { class: "num", text: money(g.amt) })));
       grand.n += g.n; grand.hours += g.hours; grand.amt += g.amt;
     });
     return [
-      h("thead", null, h("tr", null, head.map(function (c, i) { return h("th", { class: i >= numFrom ? "num" : null, text: c }); }))),
+      h("thead", null, h("tr", null, head.map(function (c, i) { return h("th", { class: i >= 5 ? "num" : null, text: c }); }))),
       body,
       h("tfoot", null, h("tr", null,
-        h("td", { colspan: String(numFrom), text: "Total" }),
-        h("td", { class: "num", text: String(grand.n) }), h("td", { class: "num", text: hrs(grand.hours) }),
+        h("td", { colspan: "5", text: "Grand total (" + grand.n + " shifts)" }),
+        h("td", { class: "num", text: hrs(grand.hours) }), h("td"),
         h("td", { class: "num", text: money(grand.amt) })))
     ];
   }
@@ -1229,18 +1227,18 @@ window.SCHEDULE_CONFIG = {
   }
 
   function renderBilling(list) {
-    var groups = billingGroups(list);
+    var groups = shiftGroups(list, "billing");
     $("billing-sub").textContent = periodText() + ". Hours × bill rate, with weekend rates only for Saturday and Sunday hours. On-call and training shifts are left out.";
     var table = clear($("billing-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No billable shifts." })))); return; }
-    table.append.apply(table, groupTable(groups, "Client", true, "Bill amount"));
+    table.append.apply(table, shiftTable(groups, "billing"));
   }
   function renderPay(list) {
-    var groups = payGroups(list);
+    var groups = shiftGroups(list, "pay");
     $("pay-sub").textContent = periodText() + ". Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a row or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount).";
     var table = clear($("pay-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No shifts." })))); return; }
-    table.append.apply(table, groupTable(groups, "Caregiver", false, "Pay amount"));
+    table.append.apply(table, shiftTable(groups, "pay"));
   }
 
   function renderNotes(list) {
@@ -1553,18 +1551,24 @@ window.SCHEDULE_CONFIG = {
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
   function exportGroups(kind) {
-    var r = range(), list = shiftsIn(r[0], r[1]);
-    var groups = kind === "billing" ? billingGroups(list) : payGroups(list);
-    var rows = [[kind === "billing" ? "Client" : "Caregiver"].concat(kind === "billing" ? ["Payer"] : [],
-      ["Service", "Rate", "Shifts", "Hours", kind === "billing" ? "Bill amount" : "Pay amount"])];
+    var bill = kind === "billing";
+    var r = range(), groups = shiftGroups(shiftsIn(r[0], r[1]), kind);
+    var r2 = function (n) { return n == null ? "" : Math.round(n * 100) / 100; };
+    var rows = [[bill ? "Client" : "Caregiver"].concat(bill ? ["Payer"] : [],
+      ["Date", "Time", bill ? "Caregiver" : "Client", "Service", "Hours", "Rate"], bill ? [] : ["Overtime hours"], [bill ? "Bill amount" : "Pay amount"])];
+    var grand = 0, grandH = 0;
     groups.forEach(function (g) {
-      g.lines.forEach(function (l) {
-        rows.push([g.name].concat(kind === "billing" ? [g.payer] : [],
-          [l.service, l.rate, l.n, Math.round(l.hours * 100) / 100, (Math.round(l.amt * 100) / 100).toFixed(2)]));
+      g.rows.forEach(function (s) {
+        var x = shiftRow(s, kind);
+        rows.push([g.name].concat(bill ? [s.payer] : [], [x.day, x.time, x.other, x.service, r2(x.hours), x.rate], bill ? [] : [r2(x.ot) || ""],
+          [x.amt == null ? "" : (Math.round(x.amt * 100) / 100).toFixed(2)]));
       });
+      rows.push([g.name + " total (" + g.n + " shifts)"].concat(bill ? [""] : [], ["", "", "", "", r2(g.hours), ""], bill ? [] : [r2(g.ot) || ""], [(Math.round(g.amt * 100) / 100).toFixed(2)]));
+      grand += g.amt; grandH += g.hours;
     });
+    rows.push(["Grand total"].concat(bill ? [""] : [], ["", "", "", "", r2(grandH), ""], bill ? [] : [""], [(Math.round(grand * 100) / 100).toFixed(2)]));
     var suffix = r[0] === r[1] ? r[0] : r[0] + "_to_" + r[1];
-    download((kind === "billing" ? "billing_" : "pay_") + suffix + ".csv", rows);
+    download((bill ? "billing_" : "pay_") + suffix + ".csv", rows);
   }
 
   // ---------- loading ----------

@@ -815,7 +815,8 @@ window.SCHEDULE_CONFIG = {
         billType: billType, billName: str(get(row, "BILL_RATE_NAME")), billRate: billRate, fileBillAmt: billAmt,
         payType: payType, payName: payName, payRate: payRate,
         payer: str(get(row, "PAYER_TYPE_NAME")) || str(get(row, "PAYER_NAME")),
-        internal: INTERNAL.indexOf(client.toLowerCase()) >= 0
+        internal: INTERNAL.indexOf(client.toLowerCase()) >= 0,
+        fromSchedule: str(get(row, "SOURCE")) === "schedule"
       };
       splitAtMidnight(start, end).forEach(function (seg) {
         var share = seg.share;
@@ -831,7 +832,7 @@ window.SCHEDULE_CONFIG = {
         sh.startMin = l.hour * 60 + l.minute;
         sh.endMin = le ? (le.day !== l.day ? 24 * 60 : le.hour * 60 + le.minute) : null;
         applyWeekendRates(sh, WEEKEND_DAYS.indexOf(weekday(l.day)) >= 0);
-        if (sh.added) sh.payAdjusted = sh.billAdjusted = false; // not WellSky's, so nothing to flag
+        if (sh.added || sh.fromSchedule) sh.payAdjusted = sh.billAdjusted = false; // not WellSky's, so nothing to flag
         out.push(sh);
       });
     }

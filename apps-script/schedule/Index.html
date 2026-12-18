@@ -220,6 +220,9 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
 .clock-line .btn { min-height: 44px; white-space: nowrap; }
 @media (max-width: 420px) { .clock-line { grid-template-columns: 1fr 1fr; } .clock-line .btn { grid-column: 1 / 3; margin-top: 8px; } }
 #ed-clock-who { margin: 8px 0 0; }
+#ex-info { margin: 6px 0 0; }
+.sh-extra { font-size: .72rem; color: var(--ink); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.day-col .sh-extra { grid-column: 2 / 4; }
 #ed-clock-status { font-weight: 600; font-variant-numeric: tabular-nums; }
 #ed-clock-status.late { color: var(--warn); }
 
@@ -326,6 +329,16 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
         </div>
         <p class="small muted" id="ed-clock-who"></p>
         <p class="error" id="clock-error" role="alert" hidden></p>
+      </div>
+      <div class="ed-clock" id="ed-extras" hidden>
+        <div class="ed-row">
+          <label>Miles<input type="text" id="ex-miles" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+          <label>Client expenses ($)<input type="text" id="ex-exp" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+        </div>
+        <label>Expense note<input type="text" id="ex-note" autocomplete="off" placeholder="e.g. groceries for client"></label>
+        <div class="ed-btns"><button type="button" class="btn" id="ex-save">Save mileage &amp; expenses</button><span class="small muted" id="ex-saved"></span></div>
+        <p class="small muted" id="ex-info"></p>
+        <p class="error" id="ex-error" role="alert" hidden></p>
       </div>
       <div id="ed-client-fields">
         <div class="ed-row">
@@ -544,13 +557,14 @@ window.SCHEDULE_CONFIG = {
   var WEEKEND_DAYS = CFG.weekendDays || [0, 6];
   var WEEKEND_SERVICES = (CFG.weekendServices || ["Personal", "Homemaker"]).map(function (s) { return s.toLowerCase(); });
   // Set from Code.gs (applySettings). Rates are only sent to admins.
-  var WEEKEND_PAY_EXTRA = 0, WEEKEND_BILL_EXTRA = 0, ON_CALL_PAY_RATE = null, LATE_MINUTES = 10;
+  var WEEKEND_PAY_EXTRA = 0, WEEKEND_BILL_EXTRA = 0, ON_CALL_PAY_RATE = null, LATE_MINUTES = 10, MILEAGE_RATE = null;
   var ON_CALL = ["rah on-call"];
   function applySettings(st) {
     st = st || {};
     WEEKEND_PAY_EXTRA = num(st.weekendPayExtra) || 0;
     WEEKEND_BILL_EXTRA = num(st.weekendBillExtra) || 0;
     ON_CALL_PAY_RATE = num(st.onCallPayRate);
+    MILEAGE_RATE = num(st.mileageRate);
     if (num(st.lateMinutes) != null) LATE_MINUTES = num(st.lateMinutes);
     if (Array.isArray(st.onCallClients)) ON_CALL = st.onCallClients.map(function (x) { return String(x).trim().toLowerCase(); });
   }
@@ -559,7 +573,7 @@ window.SCHEDULE_CONFIG = {
 
   // isAdmin: set by the Google Sheet script. Only admins see pay, billing and amounts (for
   // everyone else the script leaves those columns out of the data altogether).
-  var state = { shifts: [], rows: null, edits: {}, clocks: {}, fileName: "", view: "week", day: null, search: "", showInternal: true, showDeleted: false, isAdmin: false };
+  var state = { shifts: [], rows: null, edits: {}, clocks: {}, extras: {}, fileName: "", view: "week", day: null, search: "", showInternal: true, showDeleted: false, isAdmin: false };
   function setEdits(list) {
     state.edits = {};
     (list || []).forEach(function (e) { if (e && e.key) state.edits[e.key] = e; });
@@ -567,6 +581,21 @@ window.SCHEDULE_CONFIG = {
   function setClocks(list) {
     state.clocks = {};
     (list || []).forEach(function (c) { if (c && c.key) state.clocks[c.key] = c; });
+  }
+  function setExtras(list) {
+    state.extras = {};
+    (list || []).forEach(function (x) { if (x && x.key) state.extras[x.key] = x; });
+  }
+  // Miles and client expenses of a shift, counted once: on its first part when it crosses
+  // midnight. mileAmt = miles × the mileage rate (admin only). Null when there are none.
+  function extrasFor(s) {
+    var x = !s.deleted && s.part === 1 && state.extras[s.key];
+    if (!x || (!x.miles && !x.expenses)) return null;
+    var mileAmt = MILEAGE_RATE == null ? null : Math.round(x.miles * MILEAGE_RATE * 100) / 100;
+    return { miles: x.miles, expenses: x.expenses, note: x.note, mileAmt: mileAmt, total: (mileAmt || 0) + x.expenses };
+  }
+  function extrasText(x) {
+    return x ? [x.miles ? hrs(x.miles) + " mi" : "", x.expenses ? money(x.expenses) + " expenses" : ""].filter(Boolean).join(" · ") : "";
   }
   function rebuild() {
     if (!state.rows) return;
@@ -1069,6 +1098,7 @@ window.SCHEDULE_CONFIG = {
       h("div", { class: "sh-meta" },
         h("span", { text: serviceName(s) + (s.hours != null ? " · " + hrs(s.hours) + " h" : "") })),
       cs && h("div", { class: "sh-clock " + cs.cls, text: cs.text }),
+      extrasFor(s) && h("div", { class: "sh-extra", title: extrasFor(s).note || null, text: extrasText(extrasFor(s)) }),
       state.isAdmin && h("div", { class: "sh-rates" },
         h("span", { class: "pay", title: "Caregiver pay rate" + (s.payAdjusted ? ADJ_NOTE : ""), text: "Pay " + (rateLabel(s.payType, s.payRate) || "—") + (s.payAdjusted ? " *" : "") }),
         s.otHours > 0 && h("span", { class: "ot", title: otText(s), text: "OT " + hrs(s.otHours) + " h" }),
@@ -1089,8 +1119,8 @@ window.SCHEDULE_CONFIG = {
     card.append(timeline(list));
     var t = totals(list);
     var A = state.isAdmin;
-    var heads = ["Time", "Client", "Caregiver", "Clock in / out", "Service"].concat(A ? ["Payer"] : [], ["Hours"], A ? ["Pay rate", "Pay", "Bill rate", "Bill"] : []);
-    var numFrom = A ? 6 : 5;
+    var heads = ["Time", "Client", "Caregiver", "Clock in / out", "Miles / expenses", "Service"].concat(A ? ["Payer"] : [], ["Hours"], A ? ["Pay rate", "Pay", "Bill rate", "Bill"] : []);
+    var numFrom = A ? 7 : 6;
     var table = h("table", { class: "grid" },
       h("thead", null, h("tr", null, heads.map(function (c, i) {
         return h("th", { class: i >= numFrom ? "num" : null, text: c });
@@ -1107,6 +1137,7 @@ window.SCHEDULE_CONFIG = {
           h("td", { class: "strong", text: s.client }),
           h("td", { text: s.caregiver }),
           h("td", { class: cs ? "nowrap clock-" + cs.cls : null, text: cs ? cs.text : "" }),
+          h("td", { class: "nowrap", text: extrasText(extrasFor(s)) }),
           h("td", { text: serviceName(s) }),
           A && h("td", { text: s.payer }),
           h("td", { class: "num", text: hrs(s.hours) }),
@@ -1174,13 +1205,16 @@ window.SCHEDULE_CONFIG = {
     list.forEach(function (s) {
       if (s.deleted || (bill && s.internal)) return;
       var name = bill ? s.client : s.caregiver;
-      var g = map[name] = map[name] || { name: name, payer: s.payer, rows: [], keys: {}, hours: 0, amt: 0, ot: 0 };
+      var g = map[name] = map[name] || { name: name, payer: s.payer, rows: [], keys: {}, hours: 0, amt: 0, ot: 0, miles: 0, mileAmt: 0, expenses: 0, total: 0 };
       if (g.payer !== s.payer) g.payer = "Mixed";
       g.rows.push(s);
       g.keys[s.key] = 1;
       g.hours += s.hours || 0;
       g.amt += (bill ? s.billAmt : s.payAmt) || 0;
       if (!bill) g.ot += s.otHours || 0;
+      var x = extrasFor(s);
+      if (x) { g.miles += x.miles; g.mileAmt += x.mileAmt || 0; g.expenses += x.expenses; }
+      g.total += ((bill ? s.billAmt : s.payAmt) || 0) + (x ? x.total : 0);
     });
     return Object.keys(map).sort(function (x, y) { return x.localeCompare(y); }).map(function (k) {
       var g = map[k];
@@ -1199,14 +1233,17 @@ window.SCHEDULE_CONFIG = {
       hours: s.hours,
       rate: bill ? rateLabel(s.billType, s.billRate) : rateLabel(s.payType, s.payRate),
       amt: bill ? s.billAmt : s.payAmt,
-      ot: bill ? 0 : (s.otHours || 0)
+      ot: bill ? 0 : (s.otHours || 0),
+      x: extrasFor(s),
+      total: ((bill ? s.billAmt : s.payAmt) || 0) + ((extrasFor(s) || {}).total || 0)
     };
   }
   function shiftTable(groups, kind) {
     var bill = kind === "billing";
-    var head = [bill ? "Client" : "Caregiver", "Date", "Time", bill ? "Caregiver" : "Client", "Service", "Hours", "Rate", bill ? "Bill amount" : "Pay amount"];
+    var head = [bill ? "Client" : "Caregiver", "Date", "Time", bill ? "Caregiver" : "Client", "Service", "Hours", "Rate", bill ? "Bill amount" : "Pay amount",
+      "Miles", "Mileage", bill ? "Expenses" : "Expenses paid back", "Total"];
     var body = h("tbody");
-    var grand = { n: 0, hours: 0, amt: 0 };
+    var grand = { n: 0, hours: 0, amt: 0, miles: 0, mileAmt: 0, expenses: 0, total: 0 };
     groups.forEach(function (g) {
       g.rows.forEach(function (s, i) {
         var r = shiftRow(s, kind);
@@ -1224,13 +1261,19 @@ window.SCHEDULE_CONFIG = {
           h("td", { text: r.service }),
           h("td", { class: "num", text: hrs(r.hours) }),
           h("td", { class: "num", text: r.rate }),
-          h("td", { class: "num", title: r.ot ? otText(s) : null, text: money(r.amt) + (r.ot ? " (incl. OT " + hrs(r.ot) + " h)" : "") })));
+          h("td", { class: "num", title: r.ot ? otText(s) : null, text: money(r.amt) + (r.ot ? " (incl. OT " + hrs(r.ot) + " h)" : "") }),
+          h("td", { class: "num", text: r.x && r.x.miles ? hrs(r.x.miles) : "" }),
+          h("td", { class: "num", text: r.x && r.x.miles ? money(r.x.mileAmt) : "" }),
+          h("td", { class: "num", title: r.x && r.x.note || null, text: r.x && r.x.expenses ? money(r.x.expenses) : "" }),
+          h("td", { class: "num strong", text: money(r.total) })));
       });
       body.append(h("tr", { class: "subtotal" },
         h("td", { colspan: "5", text: g.name + " total (" + g.n + " shift" + (g.n === 1 ? "" : "s") + ")" }),
         h("td", { class: "num", text: hrs(g.hours) }), h("td", { class: "num", text: g.ot ? "OT " + hrs(g.ot) + " h" : "" }),
-        h("td", { class: "num", text: money(g.amt) })));
-      grand.n += g.n; grand.hours += g.hours; grand.amt += g.amt;
+        h("td", { class: "num", text: money(g.amt) }),
+        h("td", { class: "num", text: g.miles ? hrs(g.miles) : "" }), h("td", { class: "num", text: g.miles ? money(g.mileAmt) : "" }),
+        h("td", { class: "num", text: g.expenses ? money(g.expenses) : "" }), h("td", { class: "num", text: money(g.total) })));
+      ["n", "hours", "amt", "miles", "mileAmt", "expenses", "total"].forEach(function (k) { grand[k] += g[k]; });
     });
     return [
       h("thead", null, h("tr", null, head.map(function (c, i) { return h("th", { class: i >= 5 ? "num" : null, text: c }); }))),
@@ -1238,7 +1281,9 @@ window.SCHEDULE_CONFIG = {
       h("tfoot", null, h("tr", null,
         h("td", { colspan: "5", text: "Grand total (" + grand.n + " shifts)" }),
         h("td", { class: "num", text: hrs(grand.hours) }), h("td"),
-        h("td", { class: "num", text: money(grand.amt) })))
+        h("td", { class: "num", text: money(grand.amt) }),
+        h("td", { class: "num", text: grand.miles ? hrs(grand.miles) : "" }), h("td", { class: "num", text: money(grand.mileAmt) }),
+        h("td", { class: "num", text: money(grand.expenses) }), h("td", { class: "num", text: money(grand.total) })))
     ];
   }
 
@@ -1249,14 +1294,14 @@ window.SCHEDULE_CONFIG = {
 
   function renderBilling(list) {
     var groups = shiftGroups(list, "billing");
-    $("billing-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × bill rate, with weekend rates only for Saturday and Sunday hours. On-call and training shifts are left out.";
+    $("billing-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × bill rate, with weekend rates only for Saturday and Sunday hours, plus mileage at " + money(MILEAGE_RATE) + "/mile and client expenses. On-call and training shifts are left out.";
     var table = clear($("billing-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No billable shifts." })))); return; }
     table.append.apply(table, shiftTable(groups, "billing"));
   }
   function renderPay(list) {
     var groups = shiftGroups(list, "pay");
-    $("pay-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a shift or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount).";
+    $("pay-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a shift or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount), plus mileage at " + money(MILEAGE_RATE) + "/mile and client expenses paid back.";
     var table = clear($("pay-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No shifts." })))); return; }
     table.append.apply(table, shiftTable(groups, "pay"));
@@ -1379,6 +1424,7 @@ window.SCHEDULE_CONFIG = {
       setVal("ed-cfirst", s.clientFirst); setVal("ed-clast", s.clientLast);
     }
     showClock();
+    showExtras();
     $("ed-original").textContent = !adding && !s.added ? "WellSky: " + fullRange(s.origStart, s.origEnd) + ", " + s.origCaregiver : "";
     var e = s && s.edit;
     $("ed-who").textContent = e ? (s.deleted ? "Deleted" : s.added ? "Added" : "Changed") + " by " + e.by +
@@ -1481,6 +1527,50 @@ window.SCHEDULE_CONFIG = {
       btns.forEach(function (b) { b.disabled = false; });
     }
   }
+  // ---------- mileage and client expenses ----------
+  function showExtras() {
+    var s = editing, box = $("ed-extras");
+    $("ex-error").hidden = true; $("ex-saved").textContent = "";
+    box.hidden = !s || s.deleted;
+    if (box.hidden) return;
+    var x = state.extras[s.key] || {};
+    $("ex-miles").value = x.miles ? String(x.miles) : "";
+    $("ex-exp").value = x.expenses ? x.expenses.toFixed(2) : "";
+    $("ex-note").value = x.note || "";
+    $("ex-info").textContent = (MILEAGE_RATE != null ? "Mileage is billed to the client and paid to the caregiver at " + money(MILEAGE_RATE) + "/mile; client expenses are billed to the client and paid back to the caregiver. " : "") +
+      (x.by ? "Entered by " + x.by + (x.at ? " on " + new Date(x.at).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" }) : "") + "." : "");
+  }
+  function amount(v) {
+    v = str(v).replace(/[$,\s]/g, "").replace(/mi(les?)?$/i, "");
+    if (!v) return 0;
+    var n = Number(v);
+    return isFinite(n) && n >= 0 ? n : null;
+  }
+  async function saveExtras() {
+    var s = editing;
+    if (!s) return;
+    var miles = amount($("ex-miles").value), exp = amount($("ex-exp").value);
+    var err = $("ex-error");
+    if (miles == null) { err.textContent = "Miles must be a number, e.g. 12.5"; err.hidden = false; return; }
+    if (exp == null) { err.textContent = "Expenses must be a dollar amount, e.g. 25.40"; err.hidden = false; return; }
+    var btns = document.querySelectorAll("#editor button");
+    btns.forEach(function (b) { b.disabled = true; });
+    try {
+      setExtras(await call("saveExtras", { key: s.key, client: s.client, caregiver: s.caregiver, start: s.fullStart }, miles, exp, $("ex-note").value.trim()));
+      render();
+      showExtras();
+      $("ex-saved").textContent = "Saved.";
+    } catch (e) {
+      err.textContent = "Couldn't save: " + errText(e); err.hidden = false;
+    } finally {
+      btns.forEach(function (b) { b.disabled = false; });
+    }
+  }
+  $("ex-save").addEventListener("click", saveExtras);
+  ["ex-miles", "ex-exp", "ex-note"].forEach(function (id) {
+    $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); saveExtras(); } });
+  });
+
   $("clock-in").addEventListener("click", function () { clock("in"); });
   $("clock-out").addEventListener("click", function () { clock("out"); });
   ["cin", "cout"].forEach(function (prefix) {
@@ -1581,20 +1671,24 @@ window.SCHEDULE_CONFIG = {
   function exportGroups(kind) {
     var bill = kind === "billing";
     var r = range(), groups = shiftGroups(shiftsIn(r[0], r[1]), kind);
-    var r2 = function (n) { return n == null ? "" : Math.round(n * 100) / 100; };
+    var r2 = function (n) { return n == null || n === 0 ? "" : Math.round(n * 100) / 100; };
+    var m2 = function (n) { return n == null ? "" : (Math.round(n * 100) / 100).toFixed(2); };
     var rows = [[bill ? "Client" : "Caregiver"].concat(bill ? ["Payer"] : [],
-      ["Date", "Time", bill ? "Caregiver" : "Client", "Service", "Hours", "Rate"], bill ? [] : ["Overtime hours"], [bill ? "Bill amount" : "Pay amount"])];
-    var grand = 0, grandH = 0;
+      ["Date", "Time", bill ? "Caregiver" : "Client", "Service", "Hours", "Rate"], bill ? [] : ["Overtime hours"],
+      [bill ? "Bill amount" : "Pay amount", "Miles", "Mileage", bill ? "Expenses" : "Expenses paid back", "Expense note", "Total"])];
+    var grand = { hours: 0, amt: 0, miles: 0, mileAmt: 0, expenses: 0, total: 0 };
     groups.forEach(function (g) {
       g.rows.forEach(function (s) {
-        var x = shiftRow(s, kind);
-        rows.push([g.name].concat(bill ? [s.payer] : [], [x.day, x.time, x.other, x.service, r2(x.hours), x.rate], bill ? [] : [r2(x.ot) || ""],
-          [x.amt == null ? "" : (Math.round(x.amt * 100) / 100).toFixed(2)]));
+        var x = shiftRow(s, kind), e = x.x || {};
+        rows.push([g.name].concat(bill ? [s.payer] : [], [x.day, x.time, x.other, x.service, r2(x.hours), x.rate], bill ? [] : [r2(x.ot)],
+          [m2(x.amt), r2(e.miles), e.miles ? m2(e.mileAmt) : "", e.expenses ? m2(e.expenses) : "", e.note || "", m2(x.total)]));
       });
-      rows.push([g.name + " total (" + g.n + " shifts)"].concat(bill ? [""] : [], ["", "", "", "", r2(g.hours), ""], bill ? [] : [r2(g.ot) || ""], [(Math.round(g.amt * 100) / 100).toFixed(2)]));
-      grand += g.amt; grandH += g.hours;
+      rows.push([g.name + " total (" + g.n + " shifts)"].concat(bill ? [""] : [], ["", "", "", "", r2(g.hours), ""], bill ? [] : [r2(g.ot)],
+        [m2(g.amt), r2(g.miles), m2(g.mileAmt), m2(g.expenses), "", m2(g.total)]));
+      Object.keys(grand).forEach(function (k) { grand[k] += g[k]; });
     });
-    rows.push(["Grand total"].concat(bill ? [""] : [], ["", "", "", "", r2(grandH), ""], bill ? [] : [""], [(Math.round(grand * 100) / 100).toFixed(2)]));
+    rows.push(["Grand total"].concat(bill ? [""] : [], ["", "", "", "", r2(grand.hours), ""], bill ? [] : [""],
+      [m2(grand.amt), r2(grand.miles), m2(grand.mileAmt), m2(grand.expenses), "", m2(grand.total)]));
     var suffix = r[0] === r[1] ? r[0] : r[0] + "_to_" + r[1];
     download((bill ? "billing_" : "pay_") + suffix + ".csv", rows);
   }
@@ -1882,6 +1976,7 @@ window.SCHEDULE_CONFIG = {
       applySettings(d && d.settings);
       setEdits(d && d.edits);
       setClocks(d && d.clocks);
+      setExtras(d && d.extras);
       if (d && d.rows && d.rows.length > 1) {
         useRows(d.rows, d.fileName);
         setSavedInfo(d.savedAt);

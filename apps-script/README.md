@@ -305,6 +305,12 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   for the 12-hour rule don't count toward the 40. Overtime is the last hours worked. Shifts show
   **OT 2 h**, the pay amount includes it, and **Pay by caregiver** lists it on its own
   "– overtime" line at 1.5× the rate.
+- **Mileage and client expenses:** click a shift to enter **Miles**, **Client expenses ($)**
+  and a note, then **Save mileage & expenses** (anyone with access can). They go in the
+  sheet's **Mileage** tab with who entered them. Miles are billed to the client and paid to
+  the caregiver on the shift at **$0.70/mile** (`MILEAGE_RATE` in Code.gs); client expenses are
+  billed to the client and paid back to the caregiver. **Billing by client** and **Pay by
+  caregiver** show Miles, Mileage, Expenses and a Total per shift, per person and overall.
 - **Clock in / clock out:** anyone with access can click a shift. Clock-in and clock-out each
   have a date and time box (filled with the shift's scheduled start and end) and a button: keep it or type whatever time you
   want and click **Clock in** or **Clock out**. Nothing is refused: change the time and click

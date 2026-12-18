@@ -16,6 +16,8 @@
  * caregiver and original clock-in time, so they stay in place when a newer export is loaded.
  * Anyone with access can also clock a caregiver in and out of a shift; those times go in the
  * "Clock" tab (with who clicked). Shifts for ON_CALL_CLIENTS pay ON_CALL_PAY_RATE per hour.
+ * Miles and client expenses per shift go in the "Mileage" tab: both are billed to the client
+ * and paid to the caregiver (miles at MILEAGE_RATE).
  * Nothing leaves your Google Workspace.
  *
  * Files in this Apps Script project: Code.gs (this file) and Index.html (the page).
@@ -42,11 +44,17 @@ const ON_CALL_PAY_RATE = 40;
 const WEEKEND_PAY_EXTRA = 2;
 const WEEKEND_BILL_EXTRA = 3;
 
+// Mileage: billed to the client and paid to the caregiver on the shift, per mile.
+const MILEAGE_RATE = 0.70;
+
 // A clock-in this many minutes after the scheduled start shows as "Late".
 const LATE_MINUTES = 10;
 
 const SHIFTS_TAB = "Shifts";
 const CLOCK_TAB = "Clock";
+const EXTRAS_TAB = "Mileage";
+const EXTRAS_HEADERS = ["Key", "Client", "Caregiver", "Scheduled start", "Miles", "Client expenses", "Expense note",
+  "Entered by", "Entered at"];
 const CLOCK_HEADERS = ["Key", "Client", "Caregiver", "Scheduled start", "Scheduled end", "Clock in", "Clock out",
   "Clocked in by", "Clocked out by", "Clock in entered at", "Clock out entered at"];
 const EDITS_TAB = "Edits";
@@ -85,7 +93,7 @@ function getSchedule() {
   const isAdmin = isAdmin_();
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHIFTS_TAB);
   const settings = settings_(isAdmin);
-  if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, settings: settings, rows: null, edits: [], clocks: [] };
+  if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, settings: settings, rows: null, edits: [], clocks: [], extras: [] };
   const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
   // Dates typed or imported into the sheet come back as the wall-clock time that was in the
@@ -104,7 +112,7 @@ function getSchedule() {
   }
   const props = PropertiesService.getScriptProperties();
   return { isAdmin: isAdmin, settings: settings, fileName: props.getProperty("fileName") || SHIFTS_TAB + " tab",
-    savedAt: props.getProperty("savedAt") || "", rows: rows, edits: readEdits_(), clocks: readClocks_() };
+    savedAt: props.getProperty("savedAt") || "", rows: rows, edits: readEdits_(), clocks: readClocks_(), extras: readExtras_() };
 }
 
 /** Rates go only to admins; everyone gets the on-call client names and the late limit. */
@@ -114,6 +122,7 @@ function settings_(isAdmin) {
     s.onCallPayRate = ON_CALL_PAY_RATE;
     s.weekendPayExtra = WEEKEND_PAY_EXTRA;
     s.weekendBillExtra = WEEKEND_BILL_EXTRA;
+    s.mileageRate = MILEAGE_RATE;
   }
   return s;
 }
@@ -254,6 +263,52 @@ function clockShift(info, action, time) {
 function getClocks() {
   requireAllowed_();
   return readClocks_();
+}
+
+/**
+ * Saves the miles driven and client expenses for one shift: { key, client, caregiver, start },
+ * miles, expenses (dollars) and a note. Both empty (or 0) takes the row off. Returns the full list.
+ */
+function saveExtras(info, miles, expenses, note) {
+  requireAllowed_();
+  if (!info || typeof info.key !== "string" || !info.key || info.key.length > 300) throw new Error("Missing shift.");
+  const m = miles === "" || miles == null ? 0 : Number(miles), x = expenses === "" || expenses == null ? 0 : Number(expenses);
+  if (!isFinite(m) || m < 0) throw new Error("Miles must be a number.");
+  if (!isFinite(x) || x < 0) throw new Error("Expenses must be a dollar amount.");
+  const iso = function (ms) { return ms == null || ms === "" || !isFinite(Number(ms)) ? "" : new Date(Number(ms)).toISOString(); };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(EXTRAS_TAB);
+    if (!sh) { sh = ss.insertSheet(EXTRAS_TAB); sh.setFrozenRows(1); }
+    sh.getRange(1, 1, 1, EXTRAS_HEADERS.length).setValues([EXTRAS_HEADERS]).setFontWeight("bold");
+    const n = sh.getLastRow() - 1;
+    const keys = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    const i = keys.indexOf(info.key);
+    const text = String(note || "").trim().slice(0, 300);
+    if (!m && !x && !text) {
+      if (i >= 0) sh.deleteRow(i + 2);
+    } else {
+      const row = [info.key, String(info.client || "").slice(0, 120), String(info.caregiver || "").slice(0, 120), iso(info.start),
+        String(Math.round(m * 100) / 100), String(Math.round(x * 100) / 100), text, currentEmail_(), new Date().toISOString()];
+      const range = i >= 0 ? sh.getRange(i + 2, 1, 1, EXTRAS_HEADERS.length) : sh.getRange(sh.getLastRow() + 1, 1, 1, EXTRAS_HEADERS.length);
+      range.setNumberFormat("@").setValues([row]);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return readExtras_();
+}
+function readExtras_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXTRAS_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, EXTRAS_HEADERS.length).getValues()
+    .filter(function (r) { return r[0]; })
+    .map(function (r) {
+      return { key: String(r[0]), miles: Number(r[4]) || 0, expenses: Number(r[5]) || 0, note: String(r[6]),
+        by: String(r[7]), at: r[8] instanceof Date ? r[8].toISOString() : String(r[8]) };
+    });
 }
 
 function clockSheet_() {

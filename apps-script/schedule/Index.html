@@ -184,6 +184,9 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
 .ed label { display: block; font-weight: 600; font-size: .875rem; margin: 12px 0 0; }
 .ed input { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 44px; }
 .ed .error { margin: 12px 0 0; }
+.ed-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+#ed-preview { margin: 6px 0 0; min-height: 1.2em; }
+#ed-preview.bad { color: var(--accent); }
 .warn-text { color: var(--warn); margin: 8px 0 0; }
 .ed-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
 .spacer { flex: 1; }
@@ -274,10 +277,18 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
       <h2 id="ed-title">Change shift</h2>
       <p class="ed-client" id="ed-client"></p>
       <p class="small muted" id="ed-original"></p>
-      <label>Start (Mountain Time)<input type="datetime-local" id="ed-start" required></label>
-      <label>End (Mountain Time)<input type="datetime-local" id="ed-end"></label>
-      <label>Caregiver<input type="text" id="ed-caregiver" list="caregiver-list" autocomplete="off" required></label>
-      <datalist id="caregiver-list"></datalist>
+      <label>Date<input type="date" id="ed-date" required></label>
+      <div class="ed-row">
+        <label>Start time<input type="text" id="ed-start" inputmode="text" autocomplete="off" placeholder="e.g. 9am" required></label>
+        <label>End time<input type="text" id="ed-end" inputmode="text" autocomplete="off" placeholder="e.g. 1:30pm"></label>
+      </div>
+      <p class="small muted" id="ed-preview"></p>
+      <div class="ed-row">
+        <label>Caregiver first name<input type="text" id="ed-first" list="first-list" autocomplete="off" required></label>
+        <label>Caregiver last name<input type="text" id="ed-last" list="last-list" autocomplete="off"></label>
+      </div>
+      <datalist id="first-list"></datalist>
+      <datalist id="last-list"></datalist>
       <p class="small warn-text" id="ed-note"></p>
       <p class="small muted" id="ed-who"></p>
       <p class="error" id="ed-error" role="alert" hidden></p>
@@ -672,7 +683,9 @@ window.SCHEDULE_CONFIG = {
       var hours = num(get(row, "SERVICE_HOURS"));
       if (hours == null && end != null) hours = Math.round((end - start) / 36000) / 100;
       var client = [str(get(row, "CLIENT_FIRST_NAME")), str(get(row, "CLIENT_LAST_NAME"))].filter(Boolean).join(" ");
-      var caregiver = [str(get(row, "CAREGIVER_FIRST_NAME")), str(get(row, "CAREGIVER_LAST_NAME"))].filter(Boolean).join(" ");
+      var cgFirst = str(get(row, "CAREGIVER_FIRST_NAME")), cgLast = str(get(row, "CAREGIVER_LAST_NAME"));
+      var caregiver = [cgFirst, cgLast].filter(Boolean).join(" ");
+      var origFirst = cgFirst, origLast = cgLast;
       var billType = str(get(row, "BILL_RATE_TYPE")), payType = str(get(row, "PAY_RATE_TYPE"));
       var billRate = num(get(row, "BILL_RATE_AMOUNT")), payRate = num(get(row, "PAY_RATE_AMOUNT"));
       var billAmt = num(get(row, "BILL_AMOUNT"));
@@ -686,8 +699,15 @@ window.SCHEDULE_CONFIG = {
         start = edit.start; end = edit.end;
         hours = end == null ? null : Math.round((end - start) / 36000) / 100;
         billAmt = null; // worked out again from the new hours
-        if (edit.caregiver && edit.caregiver.toLowerCase() !== origCaregiver.toLowerCase()) {
-          caregiver = edit.caregiver;
+        if (edit.first != null || edit.last != null) {
+          cgFirst = str(edit.first); cgLast = str(edit.last);
+        } else if (edit.caregiver) {
+          var cut = edit.caregiver.lastIndexOf(" ");
+          cgFirst = cut > 0 ? edit.caregiver.slice(0, cut) : edit.caregiver; cgLast = cut > 0 ? edit.caregiver.slice(cut + 1) : "";
+        }
+        var edited = [cgFirst, cgLast].filter(Boolean).join(" ");
+        if (edited && edited.toLowerCase() !== origCaregiver.toLowerCase()) {
+          caregiver = edited;
           var svc = weekendService(payName) || payName;
           var newRate = rateTable[caregiver.toLowerCase() + "|" + svc.toLowerCase()];
           if (newRate != null && /hour/i.test(payType)) {
@@ -699,6 +719,7 @@ window.SCHEDULE_CONFIG = {
       }
       var base = {
         key: key, edit: edit || null, origStart: origStart, origEnd: origEnd, origCaregiver: origCaregiver,
+        origFirst: origFirst, origLast: origLast, cgFirst: cgFirst, cgLast: cgLast,
         fullStart: start, fullEnd: end, payNote: payNote,
         client: client || "(no client)", clientId: str(get(row, "CLIENT_ID")),
         caregiver: caregiver || "(no caregiver)",
@@ -1033,39 +1054,109 @@ window.SCHEDULE_CONFIG = {
     return prettyDay(a.day) + " " + timeLabel(a) + " – " + (b ? (b.day !== a.day ? prettyDay(b.day) + " " : "") + timeLabel(b) : "(no clock-out)");
   }
 
+  // Typed times: "9", "9a", "9am", "9:30 pm", "930p", "14:30", "noon", "midnight".
+  function parseTime(v) {
+    v = str(v).toLowerCase().replace(/\s+/g, "").replace(/\./g, "");
+    if (!v) return null;
+    if (v === "noon") return 12 * 60;
+    if (v === "midnight") return 0;
+    var m = /^(\d{1,2})(?::?(\d{2}))?(a|am|p|pm)?$/.exec(v);
+    if (!m) return null;
+    var hr = +m[1], min = m[2] ? +m[2] : 0;
+    if (min > 59) return null;
+    if (m[3]) {
+      if (hr < 1 || hr > 12) return null;
+      hr = hr % 12 + (m[3][0] === "p" ? 12 : 0);
+    } else if (hr > 23) return null;
+    return hr * 60 + min;
+  }
+  function timeText(mins) {
+    var hr = Math.floor(mins / 60), mi = mins % 60;
+    return (hr % 12 || 12) + ":" + String(mi).padStart(2, "0") + " " + (hr < 12 ? "AM" : "PM");
+  }
+  function atTime(day, mins) {
+    return fromInput(day + "T" + String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0"));
+  }
+  // Reads the box: { start, end } in UTC ms, or { error }. An end time at or before the start is the next day.
+  function readTimes() {
+    var day = $("ed-date").value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: "Enter the date." };
+    var a = parseTime($("ed-start").value);
+    if (a == null) return { error: $("ed-start").value.trim() ? "Start time not understood. Try 9am, 9:30pm or 21:30." : "Enter the start time." };
+    var endText = $("ed-end").value.trim();
+    var b = endText ? parseTime(endText) : null;
+    if (endText && b == null) return { error: "End time not understood. Try 1pm, 1:30pm or 13:30." };
+    var start = atTime(day, a);
+    var end = b == null ? null : atTime(b > a ? day : addDays(day, 1), b);
+    return { start: start, end: end };
+  }
+  function updatePreview() {
+    var t = readTimes(), el = $("ed-preview");
+    el.classList.toggle("bad", !!t.error);
+    if (t.error) { el.textContent = ($("ed-start").value || $("ed-end").value) ? t.error : ""; return; }
+    el.textContent = fullRange(t.start, t.end) + (t.end != null ? " (" + hrs((t.end - t.start) / 3600000) + " h)" : "");
+  }
+
   var editing = null;
   function openEditor(s) {
     editing = s;
+    var l = local(s.fullStart);
     $("ed-client").textContent = s.client;
-    $("ed-start").value = toInput(s.fullStart);
-    $("ed-end").value = toInput(s.fullEnd);
-    $("ed-caregiver").value = s.caregiver;
+    $("ed-date").value = l.day;
+    $("ed-start").value = timeText(l.hour * 60 + l.minute);
+    if (s.fullEnd != null) { var le = local(s.fullEnd); $("ed-end").value = timeText(le.hour * 60 + le.minute); }
+    else $("ed-end").value = "";
+    $("ed-first").value = s.cgFirst || "";
+    $("ed-last").value = s.cgLast || "";
     $("ed-original").textContent = "WellSky: " + fullRange(s.origStart, s.origEnd) + ", " + s.origCaregiver;
     $("ed-who").textContent = s.edit ? "Changed by " + s.edit.by + (s.edit.at ? " on " + new Date(s.edit.at).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" }) : "") + "." : "";
     $("ed-note").textContent = state.isAdmin && s.payNote ? s.payNote : "";
     $("ed-revert").hidden = !s.edit;
     $("ed-error").hidden = true;
-    var names = {};
-    state.shifts.forEach(function (x) { if (!x.internal || x.caregiver) names[x.caregiver] = 1; });
-    var dl = clear($("caregiver-list"));
-    Object.keys(names).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) { dl.append(h("option", { value: n })); });
+    var firsts = {}, lasts = {};
+    state.shifts.forEach(function (x) {
+      if (x.cgFirst) firsts[x.cgFirst] = 1;
+      if (x.cgLast) lasts[x.cgLast] = 1;
+      if (x.origFirst) firsts[x.origFirst] = 1;
+      if (x.origLast) lasts[x.origLast] = 1;
+    });
+    [["first-list", firsts], ["last-list", lasts]].forEach(function (p) {
+      var dl = clear($(p[0]));
+      Object.keys(p[1]).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) { dl.append(h("option", { value: n })); });
+    });
+    updatePreview();
     $("editor").showModal();
+    $("ed-start").focus();
+    $("ed-start").select();
+  }
+  // Picking a first name that only one caregiver has fills in their last name.
+  function fillLastName() {
+    var f = $("ed-first").value.trim().toLowerCase();
+    if (!f) return;
+    var lasts = {};
+    state.shifts.forEach(function (x) {
+      if (x.origFirst && x.origFirst.toLowerCase() === f) lasts[x.origLast] = 1;
+      if (x.cgFirst && x.cgFirst.toLowerCase() === f) lasts[x.cgLast] = 1;
+    });
+    var k = Object.keys(lasts);
+    if (k.length === 1) $("ed-last").value = k[0];
   }
   function edError(msg) { var el = $("ed-error"); el.textContent = msg; el.hidden = !msg; }
   async function saveEditor(e) {
     e.preventDefault();
     var s = editing; if (!s) return;
-    var start = fromInput($("ed-start").value), end = $("ed-end").value ? fromInput($("ed-end").value) : null;
-    var cg = $("ed-caregiver").value.trim();
-    if (start == null) return edError("Enter the start date and time.");
-    if (end != null && end <= start) return edError("The end time must be after the start time.");
+    var t = readTimes();
+    if (t.error) return edError(t.error);
+    var start = t.start, end = t.end;
     if (end != null && end - start > 24 * 3600000) return edError("A shift can't be longer than 24 hours.");
-    if (!cg) return edError("Enter a caregiver.");
+    var first = $("ed-first").value.trim(), last = $("ed-last").value.trim();
+    if (!first && !last) return edError("Enter the caregiver's name.");
+    var cg = [first, last].filter(Boolean).join(" ");
     if (start === s.origStart && end === s.origEnd && cg.toLowerCase() === s.origCaregiver.toLowerCase()) {
       return s.edit ? revertEditor() : $("editor").close();
     }
     await runEdit("saveEdit", { key: s.key, client: s.client, origCaregiver: s.origCaregiver, origStart: s.origStart,
-      origEnd: s.origEnd, caregiver: cg, start: start, end: end });
+      origEnd: s.origEnd, first: first, last: last, caregiver: cg, start: start, end: end });
   }
   async function revertEditor() {
     if (editing) await runEdit("deleteEdit", editing.key);
@@ -1084,6 +1175,12 @@ window.SCHEDULE_CONFIG = {
     }
   }
   $("ed-form").addEventListener("submit", saveEditor);
+  ["ed-date", "ed-start", "ed-end"].forEach(function (id) { $(id).addEventListener("input", updatePreview); });
+  $("ed-first").addEventListener("input", fillLastName);
+  ["ed-start", "ed-end"].forEach(function (id) {
+    // Tidy a typed time ("930p" -> "9:30 PM") when leaving the box.
+    $(id).addEventListener("blur", function () { var m = parseTime($(id).value); if (m != null) $(id).value = timeText(m); });
+  });
   $("ed-revert").addEventListener("click", revertEditor);
   $("ed-cancel").addEventListener("click", function () { $("editor").close(); });
 

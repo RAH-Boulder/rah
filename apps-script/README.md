@@ -292,7 +292,8 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   midnight is split, and for Personal and Homemaker each part gets the regular or weekend
   rate by its day (pay +$2/hr, bill +$3/hr; settings at the top of the page's script).
 - **Changing a shift:** anyone with access can click a shift (week or day view) to change its
-  start time, end time or caregiver. Changes go in the **Edits** tab (with who and when) and
+  date, start and end time (typed, e.g. 9am or 9:30pm; an end before the start is the next
+  day) and caregiver first and last name. Changes go in the **Edits** tab (with who and when) and
   are marked **Edited** on the page; **Change back to WellSky** undoes one. They're matched to
   the WellSky shift by client ID, original caregiver and original clock-in time, so they stay
   in place when a newer export is loaded. Hours are worked out from the new times, and pay

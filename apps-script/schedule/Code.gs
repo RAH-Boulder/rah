@@ -33,7 +33,8 @@ const MONEY_COLUMNS = ["BILL_RATE_AMOUNT", "BILL_AMOUNT", "PAY_RATE_AMOUNT", "PA
 const SHIFTS_TAB = "Shifts";
 const EDITS_TAB = "Edits";
 const EDIT_HEADERS = ["Key", "Client", "Original caregiver", "Original start (UTC)", "Original end (UTC)",
-  "New caregiver", "New start (UTC)", "New end (UTC)", "Edited by", "Edited at"];
+  "New caregiver", "New start (UTC)", "New end (UTC)", "Edited by", "Edited at",
+  "New caregiver first name", "New caregiver last name"];
 const MAX_ROWS = 50000;
 
 // ---------- The page ----------
@@ -134,11 +135,12 @@ function saveEdit(e) {
   if (!isFinite(start)) throw new Error("Missing start time.");
   if (end != null && (!isFinite(end) || end <= start)) throw new Error("The end time must be after the start time.");
   if (end != null && end - start > 24 * 3600000) throw new Error("A shift can't be longer than 24 hours.");
-  const caregiver = String(e.caregiver || "").trim().slice(0, 120);
-  if (!caregiver) throw new Error("Enter a caregiver.");
+  const first = String(e.first || "").trim().slice(0, 60), last = String(e.last || "").trim().slice(0, 60);
+  const caregiver = (first || last) ? [first, last].filter(String).join(" ") : String(e.caregiver || "").trim().slice(0, 120);
+  if (!caregiver) throw new Error("Enter the caregiver's name.");
   const iso = function (ms) { return ms == null || ms === "" || !isFinite(Number(ms)) ? "" : new Date(Number(ms)).toISOString(); };
   const row = [e.key, String(e.client || "").slice(0, 120), String(e.origCaregiver || "").slice(0, 120),
-    iso(e.origStart), iso(e.origEnd), caregiver, iso(start), iso(end), currentEmail_(), new Date().toISOString()];
+    iso(e.origStart), iso(e.origEnd), caregiver, iso(start), iso(end), currentEmail_(), new Date().toISOString(), first, last];
   withEdits_(function (sh, keys) {
     const i = keys.indexOf(e.key);
     const range = i >= 0 ? sh.getRange(i + 2, 1, 1, EDIT_HEADERS.length) : sh.getRange(sh.getLastRow() + 1, 1, 1, EDIT_HEADERS.length);
@@ -172,6 +174,8 @@ function withEdits_(fn) {
   lock.waitLock(20000);
   try {
     const sh = editsSheet_();
+    // Keeps the header row up to date (older sheets had fewer columns).
+    sh.getRange(1, 1, 1, EDIT_HEADERS.length).setValues([EDIT_HEADERS]).setFontWeight("bold");
     const n = sh.getLastRow() - 1;
     const keys = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }) : [];
     fn(sh, keys);
@@ -191,7 +195,8 @@ function readEdits_() {
     .filter(function (r) { return r[0]; })
     .map(function (r) {
       return { key: String(r[0]), caregiver: String(r[5]), start: ms(r[6]), end: ms(r[7]),
-        by: String(r[8]), at: r[9] instanceof Date ? r[9].toISOString() : String(r[9]) };
+        by: String(r[8]), at: r[9] instanceof Date ? r[9].toISOString() : String(r[9]),
+        first: r[10] === "" && r[11] === "" ? null : String(r[10]), last: r[10] === "" && r[11] === "" ? null : String(r[11]) };
     });
 }
 

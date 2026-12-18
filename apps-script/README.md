@@ -298,11 +298,11 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   the WellSky shift by client ID, original caregiver and original clock-in time, so they stay
   in place when a newer export is loaded. Hours are worked out from the new times, and pay
   uses the new caregiver's rate for that service from the export.
-- **Adding and deleting shifts:** **+ Add shift** (client first/last name, service, date,
+- **Adding and deleting shifts:** **+ Add shift** (client first/last name, start and end date,
   times, caregiver) adds one; for the admin its rates come from that client's bill rate and
   that caregiver's pay rate for the service in the export. **Delete shift** (click twice) in a
   shift's box takes it off the schedule and totals; tick **Deleted shifts** to see them and
-  **Restore shift**. Added shifts are kept when a newer export is loaded, so delete one once
+  **Restore shift**. An added shift is billed and paid as the client's usual service. Added shifts are kept when a newer export is loaded, so delete one once
   WellSky has it, or it shows twice.
 - The schedule is kept in the sheet's **Shifts** tab. Only the admin can click **Load new
   export** and pick the latest WellSky .xlsx (or .csv): it replaces what's saved, and

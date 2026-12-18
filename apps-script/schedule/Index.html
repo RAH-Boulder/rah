@@ -289,14 +289,15 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
           <label>Client first name<input type="text" id="ed-cfirst" list="cfirst-list" autocomplete="off"></label>
           <label>Client last name<input type="text" id="ed-clast" list="clast-list" autocomplete="off"></label>
         </div>
-        <label>Service<input type="text" id="ed-service" list="service-list" autocomplete="off" placeholder="e.g. Personal"></label>
         <datalist id="cfirst-list"></datalist>
         <datalist id="clast-list"></datalist>
-        <datalist id="service-list"></datalist>
       </div>
-      <label>Date<input type="date" id="ed-date" required></label>
       <div class="ed-row">
+        <label>Start date<input type="date" id="ed-date" required></label>
         <label>Start time<input type="text" id="ed-start" inputmode="text" autocomplete="off" placeholder="e.g. 9am" required></label>
+      </div>
+      <div class="ed-row">
+        <label>End date<input type="date" id="ed-end-date"></label>
         <label>End time<input type="text" id="ed-end" inputmode="text" autocomplete="off" placeholder="e.g. 1:30pm"></label>
       </div>
       <p class="small muted" id="ed-preview"></p>
@@ -1158,18 +1159,29 @@ window.SCHEDULE_CONFIG = {
   function atTime(day, mins) {
     return fromInput(day + "T" + String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0"));
   }
-  // Reads the box: { start, end } in UTC ms, or { error }. An end time at or before the start is the next day.
+  // Reads the box: { start, end } in UTC ms, or { error }.
   function readTimes() {
-    var day = $("ed-date").value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: "Enter the date." };
+    var day = $("ed-date").value, endDay = $("ed-end-date").value || day;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: "Enter the start date." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(endDay)) return { error: "Enter the end date." };
     var a = parseTime($("ed-start").value);
     if (a == null) return { error: $("ed-start").value.trim() ? "Start time not understood. Try 9am, 9:30pm or 21:30." : "Enter the start time." };
     var endText = $("ed-end").value.trim();
     var b = endText ? parseTime(endText) : null;
     if (endText && b == null) return { error: "End time not understood. Try 1pm, 1:30pm or 13:30." };
     var start = atTime(day, a);
-    var end = b == null ? null : atTime(b > a ? day : addDays(day, 1), b);
+    var end = b == null ? null : atTime(endDay, b);
+    if (end != null && end <= start) return { error: "The end is before the start. Check the end date." };
     return { start: start, end: end };
+  }
+  // Keeps the end date sensible: it follows the start date, and moves to the next day when the
+  // end time is at or before the start time (an overnight shift). A date typed by hand is kept.
+  function syncEndDate(e) {
+    var ed = $("ed-end-date"), day = $("ed-date").value;
+    if (e && e.target === ed) { ed.dataset.manual = "1"; return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || ed.dataset.manual === "1") return;
+    var a = parseTime($("ed-start").value), b = parseTime($("ed-end").value);
+    ed.value = a != null && b != null && b <= a ? addDays(day, 1) : day;
   }
   function updatePreview() {
     var t = readTimes(), el = $("ed-preview");
@@ -1194,14 +1206,16 @@ window.SCHEDULE_CONFIG = {
     $("ed-client-fields").hidden = !clientEditable;
     var day = adding ? (state.day || todayKey()) : local(s.fullStart).day;
     $("ed-date").value = day;
-    if (adding) { setVal("ed-start", ""); setVal("ed-end", ""); setVal("ed-first", ""); setVal("ed-last", ""); setVal("ed-cfirst", ""); setVal("ed-clast", ""); setVal("ed-service", ""); }
+    $("ed-end-date").value = adding || s.fullEnd == null ? day : local(s.fullEnd).day;
+    $("ed-end-date").dataset.manual = "";
+    if (adding) { setVal("ed-start", ""); setVal("ed-end", ""); setVal("ed-first", ""); setVal("ed-last", ""); setVal("ed-cfirst", ""); setVal("ed-clast", ""); }
     else {
       var l = local(s.fullStart);
       $("ed-start").value = timeText(l.hour * 60 + l.minute);
       if (s.fullEnd != null) { var le = local(s.fullEnd); $("ed-end").value = timeText(le.hour * 60 + le.minute); }
       else $("ed-end").value = "";
       setVal("ed-first", s.cgFirst); setVal("ed-last", s.cgLast);
-      setVal("ed-cfirst", s.clientFirst); setVal("ed-clast", s.clientLast); setVal("ed-service", s.service);
+      setVal("ed-cfirst", s.clientFirst); setVal("ed-clast", s.clientLast);
     }
     $("ed-original").textContent = !adding && !s.added ? "WellSky: " + fullRange(s.origStart, s.origEnd) + ", " + s.origCaregiver : "";
     var e = s && s.edit;
@@ -1219,7 +1233,7 @@ window.SCHEDULE_CONFIG = {
       f[x.cgFirst] = f[x.origFirst] = 1; la[x.cgLast] = la[x.origLast] = 1;
       cf[x.clientFirst] = 1; cl[x.clientLast] = 1; sv[x.service] = 1;
     });
-    fillList("first-list", f); fillList("last-list", la); fillList("cfirst-list", cf); fillList("clast-list", cl); fillList("service-list", sv);
+    fillList("first-list", f); fillList("last-list", la); fillList("cfirst-list", cf); fillList("clast-list", cl);
     updatePreview();
     $("editor").showModal();
     var first = clientEditable && adding ? $("ed-cfirst") : $("ed-start");
@@ -1232,14 +1246,13 @@ window.SCHEDULE_CONFIG = {
     var lasts = {};
     state.shifts.forEach(function (x) { if (x.clientFirst && x.clientFirst.toLowerCase() === f) lasts[x.clientLast] = 1; });
     var k = Object.keys(lasts);
-    if (k.length === 1) { $("ed-clast").value = k[0]; fillService(); }
+    if (k.length === 1) $("ed-clast").value = k[0];
   }
-  function fillService() {
-    var name = ($("ed-cfirst").value.trim() + " " + $("ed-clast").value.trim()).toLowerCase();
-    var count = {};
+  // The service an added shift is billed and paid as: the client's most used one in the export.
+  function usualService(clientName) {
+    var name = clientName.toLowerCase(), count = {};
     state.shifts.forEach(function (x) { if (x.client.toLowerCase() === name && !x.added && x.service) count[x.service] = (count[x.service] || 0) + 1; });
-    var best = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; })[0];
-    if (best && !$("ed-service").value.trim()) $("ed-service").value = best;
+    return Object.keys(count).sort(function (a, b) { return count[b] - count[a]; })[0] || "";
   }
   // Picking a first name that only one caregiver has fills in their last name.
   function fillLastName() {
@@ -1265,9 +1278,9 @@ window.SCHEDULE_CONFIG = {
     if (!first && !last) return edError("Enter the caregiver's name.");
     var cg = [first, last].filter(Boolean).join(" ");
     if (!s || s.added) {
-      var cFirst = $("ed-cfirst").value.trim(), cLast = $("ed-clast").value.trim(), svc = $("ed-service").value.trim();
+      var cFirst = $("ed-cfirst").value.trim(), cLast = $("ed-clast").value.trim();
       if (!cFirst && !cLast) return edError("Enter the client's name.");
-      if (!svc) return edError("Enter the service (e.g. Personal or Homemaker).");
+      var svc = usualService([cFirst, cLast].filter(Boolean).join(" ")) || (s && s.service) || "";
       return runEdit("saveEdit", { key: s ? s.key : "", added: true, clientFirst: cFirst, clientLast: cLast, service: svc,
         client: [cFirst, cLast].filter(Boolean).join(" "), first: first, last: last, caregiver: cg, start: start, end: end });
     }
@@ -1304,7 +1317,9 @@ window.SCHEDULE_CONFIG = {
     }
   }
   $("ed-form").addEventListener("submit", saveEditor);
-  ["ed-date", "ed-start", "ed-end"].forEach(function (id) { $(id).addEventListener("input", updatePreview); });
+  ["ed-date", "ed-start", "ed-end", "ed-end-date"].forEach(function (id) {
+    $(id).addEventListener("input", function (e) { syncEndDate(e); updatePreview(); });
+  });
   $("ed-first").addEventListener("input", fillLastName);
   ["ed-start", "ed-end"].forEach(function (id) {
     // Tidy a typed time ("930p" -> "9:30 PM") when leaving the box.
@@ -1313,7 +1328,6 @@ window.SCHEDULE_CONFIG = {
   $("ed-revert").addEventListener("click", revertEditor);
   $("ed-delete").addEventListener("click", deleteShift);
   $("ed-cfirst").addEventListener("input", fillClient);
-  $("ed-clast").addEventListener("change", fillService);
   $("ed-cancel").addEventListener("click", function () { $("editor").close(); });
 
   // ---------- CSV download ----------

@@ -141,7 +141,6 @@ function saveEdit(e) {
   const cFirst = String(e.clientFirst || "").trim().slice(0, 60), cLast = String(e.clientLast || "").trim().slice(0, 60);
   const service = String(e.service || "").trim().slice(0, 80);
   if (added && !cFirst && !cLast) throw new Error("Enter the client's name.");
-  if (added && !service) throw new Error("Enter the service.");
   const start = Number(e.start), end = e.end == null || e.end === "" ? null : Number(e.end);
   if (!isFinite(start)) throw new Error("Missing start time.");
   if (end != null && (!isFinite(end) || end <= start)) throw new Error("The end time must be after the start time.");

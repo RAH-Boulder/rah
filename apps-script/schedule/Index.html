@@ -260,7 +260,16 @@ window.SCHEDULE_CONFIG = {
 
   // Shifts for these client names are agency time (on-call, training), not billable visits.
   // The "On-call & training" checkbox shows or hides them.
-  internalClients: ["RAH On-Call", "RAH Training"]
+  internalClients: ["RAH On-Call", "RAH Training"],
+
+  // Weekend rates apply only to hours that fall on these days (0 = Sunday, 6 = Saturday),
+  // in Mountain Time. A shift that crosses midnight is split at midnight.
+  weekendDays: [0, 6],
+  // Services that have a weekend rate ("Personal" and "Personal - Weekend", and so on).
+  weekendServices: ["Personal", "Homemaker"],
+  // How much more the weekend rate is than the regular rate, per hour.
+  weekendPayExtra: 2,
+  weekendBillExtra: 3
 };
 
 // Reads the first worksheet of an .xlsx file (or a .csv file) into rows of cell values,
@@ -418,6 +427,10 @@ window.SCHEDULE_CONFIG = {
   var TZ = CFG.timeZone || "America/Denver";
   var WEEK_START = CFG.weekStartsOn == null ? 0 : CFG.weekStartsOn;
   var INTERNAL = (CFG.internalClients || []).map(function (s) { return s.toLowerCase(); });
+  var WEEKEND_DAYS = CFG.weekendDays || [0, 6];
+  var WEEKEND_SERVICES = (CFG.weekendServices || ["Personal", "Homemaker"]).map(function (s) { return s.toLowerCase(); });
+  var WEEKEND_PAY_EXTRA = CFG.weekendPayExtra == null ? 2 : CFG.weekendPayExtra;
+  var WEEKEND_BILL_EXTRA = CFG.weekendBillExtra == null ? 3 : CFG.weekendBillExtra;
   var DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -514,6 +527,54 @@ window.SCHEDULE_CONFIG = {
     return null; // salary or unknown
   }
 
+  // Splits a shift at each Mountain Time midnight. share = this part's fraction of the time.
+  function splitAtMidnight(start, end) {
+    if (end == null || end <= start) return [{ start: start, end: end, share: 1, part: 1, parts: 1 }];
+    var segs = [], cur = start;
+    while (cur < end && segs.length < 14) {
+      var l = local(cur);
+      var next = cur + ((24 * 60 - (l.hour * 60 + l.minute)) * 60000) - (cur % 60000);
+      var stop = Math.min(end, next);
+      segs.push({ start: cur, end: stop });
+      cur = stop;
+    }
+    // Ignore a sliver under a minute (e.g. a clock-out at 12:00:30 AM).
+    segs = segs.filter(function (g, i) { return i === 0 || g.end - g.start >= 60000; });
+    var total = segs.reduce(function (t, g) { return t + (g.end - g.start); }, 0) || 1;
+    return segs.map(function (g, i) {
+      return { start: g.start, end: g.end, share: (g.end - g.start) / total, part: i + 1, parts: segs.length };
+    });
+  }
+
+  // The service without " - Weekend", if it's one that has a weekend rate.
+  function weekendService(name) {
+    var baseName = str(name).replace(/\s*-\s*weekend\s*$/i, "");
+    return WEEKEND_SERVICES.indexOf(baseName.toLowerCase()) >= 0 ? baseName : null;
+  }
+  // Weekend rates only for hours on weekend days; the regular rate for every other hour.
+  function applyWeekendRates(sh, isWeekend) {
+    [["bill", WEEKEND_BILL_EXTRA], ["pay", WEEKEND_PAY_EXTRA]].forEach(function (x) {
+      var k = x[0], extra = x[1];
+      var name = sh[k + "Name"], rate = sh[k + "Rate"], type = sh[k + "Type"];
+      var baseName = weekendService(name);
+      var amt;
+      if (baseName && rate != null && /hour/i.test(type)) {
+        var wasWeekend = /weekend\s*$/i.test(name);
+        var regular = wasWeekend ? rate - extra : rate;
+        var newRate = isWeekend ? regular + extra : regular;
+        if (newRate !== rate) sh[k + "Adjusted"] = true;
+        sh[k + "Rate"] = newRate;
+        sh[k + "Name"] = isWeekend ? baseName + " - Weekend" : baseName;
+        amt = sh.hours == null ? null : newRate * sh.hours;
+      } else if (k === "bill") {
+        amt = sh.fileBillAmt == null ? amountFor(type, rate, sh.hours) : (sh.parts > 1 && sh.hours != null ? amountFor(type, rate, sh.hours) : sh.fileBillAmt);
+      } else {
+        amt = amountFor(type, rate, sh.hours);
+      }
+      sh[k + "Amt"] = amt;
+    });
+  }
+
   function buildShifts(rows) {
     var head = -1;
     for (var i = 0; i < Math.min(rows.length, 20); i++) {
@@ -538,21 +599,29 @@ window.SCHEDULE_CONFIG = {
       var billRate = num(get(row, "BILL_RATE_AMOUNT")), payRate = num(get(row, "PAY_RATE_AMOUNT"));
       var billAmt = num(get(row, "BILL_AMOUNT"));
       if (billAmt == null) billAmt = amountFor(billType, billRate, hours);
-      var s = local(start), e = end == null ? null : local(end);
-      out.push({
-        start: start, end: end, day: s.day,
-        startLabel: timeLabel(s), endLabel: e ? timeLabel(e) : "",
-        endNextDay: !!(e && e.day !== s.day), tz: s.tz,
-        startMin: s.hour * 60 + s.minute,
-        endMin: e ? (e.day !== s.day ? 24 * 60 : e.hour * 60 + e.minute) : null,
+      var base = {
         client: client || "(no client)", clientId: str(get(row, "CLIENT_ID")),
         caregiver: caregiver || "(no caregiver)",
-        hours: hours,
-        billType: billType, billName: str(get(row, "BILL_RATE_NAME")), billRate: billRate, billAmt: billAmt,
+        billType: billType, billName: str(get(row, "BILL_RATE_NAME")), billRate: billRate, fileBillAmt: billAmt,
         payType: payType, payName: str(get(row, "PAY_RATE_NAME")), payRate: payRate,
-        payAmt: amountFor(payType, payRate, hours),
         payer: str(get(row, "PAYER_TYPE_NAME")) || str(get(row, "PAYER_NAME")),
         internal: INTERNAL.indexOf(client.toLowerCase()) >= 0
+      };
+      splitAtMidnight(start, end).forEach(function (seg) {
+        var share = seg.share;
+        var sh = Object.assign({}, base, {
+          start: seg.start, end: seg.end, part: seg.part, parts: seg.parts,
+          hours: hours == null ? null : hours * share
+        });
+        var l = local(seg.start), le = seg.end == null ? null : local(seg.end);
+        sh.day = l.day; sh.tz = l.tz;
+        sh.startLabel = timeLabel(l);
+        sh.endLabel = le ? timeLabel(le) : "";
+        sh.endNextDay = !!(le && le.day !== l.day && !(le.hour === 0 && le.minute === 0));
+        sh.startMin = l.hour * 60 + l.minute;
+        sh.endMin = le ? (le.day !== l.day ? 24 * 60 : le.hour * 60 + le.minute) : null;
+        applyWeekendRates(sh, WEEKEND_DAYS.indexOf(weekday(l.day)) >= 0);
+        out.push(sh);
       });
     }
     if (!out.length) throw new Error("The file has no shifts with a clock-in time.");
@@ -636,6 +705,7 @@ window.SCHEDULE_CONFIG = {
     clear($("week-view")).append(grid);
   }
 
+  var ADJ_NOTE = ". * Changed from WellSky's rate: weekend rate only for Saturday and Sunday hours.";
   function timeRange(s) {
     if (s.end == null) return s.startLabel + " – (no clock-out)";
     return s.startLabel + " – " + s.endLabel + (s.endNextDay ? " (+1 day)" : "");
@@ -649,8 +719,8 @@ window.SCHEDULE_CONFIG = {
       h("div", { class: "sh-meta" },
         h("span", { text: serviceName(s) + (s.hours != null ? " · " + hrs(s.hours) + " h" : "") })),
       h("div", { class: "sh-rates" },
-        h("span", { class: "pay", title: "Caregiver pay rate", text: "Pay " + (rateLabel(s.payType, s.payRate) || "—") }),
-        h("span", { class: "bill", title: "Client bill rate", text: "Bill " + (rateLabel(s.billType, s.billRate) || "—") }))
+        h("span", { class: "pay", title: "Caregiver pay rate" + (s.payAdjusted ? ADJ_NOTE : ""), text: "Pay " + (rateLabel(s.payType, s.payRate) || "—") + (s.payAdjusted ? " *" : "") }),
+        h("span", { class: "bill", title: "Client bill rate" + (s.billAdjusted ? ADJ_NOTE : ""), text: "Bill " + (rateLabel(s.billType, s.billRate) || "—") + (s.billAdjusted ? " *" : "") }))
     );
   }
 
@@ -679,9 +749,9 @@ window.SCHEDULE_CONFIG = {
           h("td", { text: serviceName(s) }),
           h("td", { text: s.payer }),
           h("td", { class: "num", text: hrs(s.hours) }),
-          h("td", { class: "num", text: rateLabel(s.payType, s.payRate) }),
+          h("td", { class: "num", title: s.payAdjusted ? ADJ_NOTE.slice(2) : null, text: rateLabel(s.payType, s.payRate) + (s.payAdjusted ? " *" : "") }),
           h("td", { class: "num", text: money(s.payAmt) }),
-          h("td", { class: "num", text: rateLabel(s.billType, s.billRate) }),
+          h("td", { class: "num", title: s.billAdjusted ? ADJ_NOTE.slice(2) : null, text: rateLabel(s.billType, s.billRate) + (s.billAdjusted ? " *" : "") }),
           h("td", { class: "num", text: money(s.billAmt) }));
       })),
       h("tfoot", null, h("tr", null,
@@ -805,14 +875,14 @@ window.SCHEDULE_CONFIG = {
 
   function renderBilling(list) {
     var groups = billingGroups(list);
-    $("billing-sub").textContent = periodText() + ". Hours × bill rate, from the schedule file. On-call and training shifts are left out.";
+    $("billing-sub").textContent = periodText() + ". Hours × bill rate, with weekend rates only for Saturday and Sunday hours. On-call and training shifts are left out.";
     var table = clear($("billing-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No billable shifts." })))); return; }
     table.append.apply(table, groupTable(groups, "Client", true, "Bill amount"));
   }
   function renderPay(list) {
     var groups = payGroups(list);
-    $("pay-sub").textContent = periodText() + ". Hours × pay rate (per-visit rates count once per visit; salaried shifts show no amount).";
+    $("pay-sub").textContent = periodText() + ". Hours × pay rate, with weekend rates only for Saturday and Sunday hours (per-visit rates count once per visit; salaried shifts show no amount).";
     var table = clear($("pay-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No shifts." })))); return; }
     table.append.apply(table, groupTable(groups, "Caregiver", false, "Pay amount"));
@@ -820,7 +890,10 @@ window.SCHEDULE_CONFIG = {
 
   function renderNotes(list) {
     var open = list.filter(function (s) { return s.end == null; }).length;
-    var parts = ["Clock-in/out times in the file are UTC and are shown here in Mountain Time (MST/MDT). Each shift is listed on the day it starts."];
+    var parts = ["Clock-in/out times in the file are UTC and are shown here in Mountain Time (MST/MDT). A shift that crosses midnight is shown as two parts, one on each day.",
+      "Weekend rates (" + money(WEEKEND_PAY_EXTRA) + "/hr more pay, " + money(WEEKEND_BILL_EXTRA) + "/hr more billing) apply only to hours on Saturday and Sunday; every other hour is at the regular rate."];
+    var adj = list.filter(function (s) { return s.payAdjusted || s.billAdjusted; }).length;
+    if (adj) parts.push(adj + " shift" + (adj === 1 ? " has a rate" : "s have rates") + " changed from WellSky's for this (marked *).");
     if (open) parts.push(open + " shift" + (open === 1 ? " has" : "s have") + " no clock-out yet (dashed outline); their hours and amounts may be missing.");
     $("notes").textContent = parts.join(" ");
   }

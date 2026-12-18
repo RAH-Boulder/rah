@@ -269,3 +269,43 @@ directly in the sheet are in the sheet's version history, not the Audit log.
 
 **Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy** keeps the
 same URL.
+
+# Shift schedule (Google-hosted)
+
+The Shift Schedule page shows the WellSky scheduling export by **week** and by **day**:
+every shift by time, with the client, the caregiver, the caregiver's **pay rate** and the
+client's **bill rate**, plus **Billing by client** and **Pay by caregiver** totals (each with
+**Download CSV**). The export's clock-in/out times are UTC; the page shows them in US
+Mountain Time (MST/MDT handled automatically) and lists each shift on the day it starts.
+
+It runs **inside your Google Workspace** as an Apps Script web app attached to a Google Sheet.
+Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
+
+- Only people **signed in with a seniorcareboulder.com Google account** can open it (set by
+  the deployment, and checked again by the script: `ALLOWED_DOMAIN` at the top of Code.gs).
+  Anyone else sees "You don't have access", or can't open it at all.
+- The schedule is kept in the sheet's **Shifts** tab. Anyone with access can click **Load new
+  export** and pick the latest WellSky .xlsx (or .csv): it replaces what's saved, and
+  everyone sees the new one when they open or reload the page. A file without the WellSky
+  columns is refused and the saved schedule is kept.
+- Everything stays in Google Workspace; GitHub is not involved.
+
+## Set it up
+
+1. Signed in as shana@seniorcareboulder.com, create a new Google Sheet, e.g. "Shift Schedule".
+2. **Extensions → Apps Script**. In **Code.gs**, replace everything with
+   `apps-script/schedule/Code.gs`. Save.
+3. Click **+** next to Files → **HTML**, name it `Index` (exactly), replace everything with
+   `apps-script/schedule/Index.html`. Save.
+4. **Deploy → New deployment** → gear → **Web app**. **Execute as: Me**. **Who has access:
+   Anyone within seniorcareboulder.com**. Deploy, authorize (if Google warns the app isn't
+   verified: **Advanced → Go to … (unsafe)**; it's your own script), and copy the **Web app URL**.
+5. Open the URL, click **Load new export** and pick the WellSky scheduling export. Bookmark
+   the URL and share it with staff.
+
+Keep the sheet itself shared only with yourself; staff use the page.
+
+## If you change the script later
+
+**Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy** keeps the
+same URL.

@@ -1,3 +1,415 @@
+<!DOCTYPE html>
+<!-- Shift Schedule page for the Google-hosted web app. Generated from docs/schedule (index.html,
+     style.css, config.js, xlsx.js, app.js) with loading/saving through Code.gs. -->
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <style>
+:root {
+  --bg: #f6f3ee;
+  --card: #ffffff;
+  --ink: #1f2a37;
+  --muted: #5b6573;
+  --line: #e3ddd3;
+  --accent: #b5303a;
+  --accent-ink: #ffffff;
+  --accent-soft: #f8e7e8;
+  --good: #1f7a4d;
+  --good-bg: #e7f4ec;
+  --warn: #8a5a00;
+  --warn-bg: #fdf2dc;
+  --shadow: 0 1px 2px rgba(31, 42, 55, .06), 0 2px 8px rgba(31, 42, 55, .05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15191f;
+    --card: #1e242c;
+    --ink: #e8ecf1;
+    --muted: #a3adba;
+    --line: #313a45;
+    --accent: #e0606a;
+    --accent-ink: #15191f;
+    --accent-soft: #3a1f22;
+    --good: #6cd19d;
+    --good-bg: #183026;
+    --warn: #f0c060;
+    --warn-bg: #3a2f17;
+    --shadow: none;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.wrap { max-width: 1400px; margin: 0 auto; padding: 0 16px; }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+[hidden] { display: none !important; }
+
+/* Header */
+.top { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+.top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; padding-bottom: 8px; }
+.sub { margin: 2px 0 0; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-bottom: 10px; }
+.range { flex: 1 1 260px; font-size: 1.05rem; }
+.nav { display: flex; align-items: center; gap: 4px; }
+.filters { display: flex; align-items: center; gap: 12px; flex: 1 1 320px; }
+.filters input[type="search"] { flex: 1; }
+
+input[type="search"], input[type="date"] {
+  font: inherit; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; min-height: 38px;
+}
+input:focus, button:focus-visible, .file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+label.check { display: flex; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+label.check input { width: 18px; height: 18px; margin: 0; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 0 16px; border-radius: 10px;
+  background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent);
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.btn.ghost { background: transparent; color: var(--accent); }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: .875rem; }
+.icon-btn { background: none; border: 1px solid var(--line); font-size: 1.3rem; line-height: 1; color: var(--ink); width: 38px; height: 38px; cursor: pointer; border-radius: 10px; }
+.icon-btn:hover { background: var(--accent-soft); }
+.file-btn { position: relative; overflow: hidden; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg-btn { background: var(--card); color: var(--ink); border: 0; font: inherit; font-weight: 600; padding: 0 16px; min-height: 38px; cursor: pointer; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--line); }
+.seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+main { padding-top: 16px; padding-bottom: 48px; }
+
+/* Cards */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); margin-bottom: 16px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card > .small { margin: 4px 0 0; }
+.drop { max-width: 640px; margin: 40px auto; text-align: center; border: 2px dashed var(--line); padding: 32px 24px; }
+.drop h2 { margin-bottom: 8px; }
+body.dragging .drop { border-color: var(--accent); background: var(--accent-soft); }
+.error { margin: 0 0 16px; background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 10px 12px; font-weight: 600; }
+.empty { text-align: center; color: var(--muted); padding: 24px 16px; }
+.notes { margin-top: 8px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { display: flex; flex-direction: column; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow); }
+.tile-num { font-size: 1.6rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.tile-label { font-size: .8rem; color: var(--muted); font-weight: 600; }
+
+/* Week view */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; align-items: start; }
+.day-col { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; box-shadow: var(--shadow); min-height: 120px; }
+.day-col.is-today { border-color: var(--accent); border-width: 2px; }
+.day-head {
+  display: flex; flex-direction: column; width: 100%; text-align: left; background: none; border: 0;
+  padding: 4px 6px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); cursor: pointer; color: inherit; font: inherit; border-radius: 8px 8px 0 0;
+}
+.day-head:hover { background: var(--accent-soft); }
+.dh-name { font-weight: 700; }
+.day-col.is-today .dh-name { color: var(--accent); }
+.dh-sum { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.shift { border-left: 4px solid var(--accent); background: var(--bg); border-radius: 8px; padding: 6px 8px; margin-top: 6px; font-size: .8rem; line-height: 1.3; }
+.shift.internal { border-left-color: var(--muted); opacity: .8; }
+.shift.open, .tl-bar.open { outline: 1px dashed var(--warn); }
+.sh-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sh-client { font-weight: 600; color: var(--ink); }
+.sh-cg { color: var(--muted); }
+.sh-meta { color: var(--muted); font-size: .75rem; }
+.sh-rates { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.sh-rates span { font-size: .72rem; font-weight: 600; border-radius: 999px; padding: 1px 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sh-rates .pay { background: var(--warn-bg); color: var(--warn); }
+.sh-rates .bill { background: var(--good-bg); color: var(--good); }
+@media (max-width: 1100px) {
+  .week { grid-template-columns: 1fr; }
+  .day-col { min-height: 0; }
+  .day-head { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .day-col .shift { display: grid; grid-template-columns: 11em 1fr 1fr; gap: 0 12px; align-items: baseline; }
+  .day-col .sh-meta, .day-col .sh-rates { grid-column: 2 / 4; }
+}
+@media (max-width: 560px) { .day-col .shift { display: block; } }
+
+/* Day timeline */
+.timeline { margin: 12px 0 8px; font-size: .75rem; }
+.tl-row { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 8px; min-height: 26px; }
+.tl-row + .tl-row { border-top: 1px solid var(--line); }
+.tl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.tl-axis, .tl-track { position: relative; height: 24px; }
+.tl-head .tl-axis { height: 18px; }
+.tl-tick { position: absolute; transform: translateX(-50%); color: var(--muted); }
+.tl-bar { position: absolute; top: 3px; bottom: 3px; background: var(--accent); color: var(--accent-ink); border-radius: 5px; padding: 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 18px; }
+.tl-bar.internal { background: var(--muted); }
+@media (max-width: 560px) { .tl-row { grid-template-columns: 90px 1fr; } }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 8px -16px 0; padding: 0 16px; }
+table.grid { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.grid th { text-align: left; white-space: nowrap; border-bottom: 2px solid var(--line); color: var(--muted); padding: 8px 6px; }
+.grid td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.grid .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.grid .nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid .strong { font-weight: 600; }
+.grid tr.internal td { color: var(--muted); }
+.grid tr.open td:first-child { color: var(--warn); }
+.grid tr.group-first td { border-top: 1px solid var(--line); }
+.grid tr.subtotal td { font-weight: 600; background: var(--bg); }
+.grid tr.subtotal td:first-child { text-align: right; }
+.grid tfoot td { font-weight: 700; border-top: 2px solid var(--line); border-bottom: 0; }
+#billing-table tbody tr:not(.subtotal) td:not(:first-child), #pay-table tbody tr:not(.subtotal) td:not(:first-child) { border-bottom-color: transparent; }
+
+@media print {
+  .top { position: static; }
+  .toolbar .nav, .toolbar .filters, .top-actions, .card-head .btn { display: none; }
+  body { background: #fff; }
+  .card, .day-col, .tile { box-shadow: none; }
+}
+@media (max-width: 640px) {
+  .top { position: static; }
+  .filters { flex-wrap: wrap; }
+  .filters input[type="search"] { flex-basis: 100%; }
+}
+
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <div>
+        <h1>Shift Schedule</h1>
+        <p class="small muted sub" id="file-info">All times in Mountain Time</p>
+      </div>
+      <div class="top-actions">
+        <label class="btn ghost small file-btn" id="file-label">Load new export
+          <input type="file" id="file-input" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+        </label>
+      </div>
+    </div>
+    <div class="wrap toolbar" id="toolbar" hidden>
+      <div class="seg" role="group" aria-label="View">
+        <button type="button" class="seg-btn" id="view-week" aria-pressed="true">Week</button>
+        <button type="button" class="seg-btn" id="view-day" aria-pressed="false">Day</button>
+      </div>
+      <div class="nav">
+        <button type="button" class="icon-btn" id="prev" aria-label="Previous">‹</button>
+        <button type="button" class="btn ghost small" id="today-btn">Today</button>
+        <button type="button" class="icon-btn" id="next" aria-label="Next">›</button>
+        <input type="date" id="date-pick" aria-label="Go to date">
+      </div>
+      <h2 class="range" id="range-label"></h2>
+      <div class="filters">
+        <input type="search" id="search" placeholder="Filter by client or caregiver" aria-label="Filter by client or caregiver">
+        <label class="check small"><input type="checkbox" id="show-internal" checked> On-call &amp; training</label>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p class="error" id="load-error" role="alert" hidden></p>
+    <section class="card drop" id="start">
+      <h2 id="start-title">Loading the schedule…</h2>
+      <div id="start-empty" hidden>
+        <p>No schedule has been loaded yet. Click <b>Load new export</b> above, or drag the WellSky <b>.xlsx</b> (or .csv) export onto this box.</p>
+        <p class="small muted">It's saved to the private Google Sheet, so everyone at seniorcareboulder.com sees it next time.</p>
+      </div>
+    </section>
+
+    <div id="content" hidden>
+      <div class="tiles" id="tiles"></div>
+      <section id="week-view"></section>
+      <section id="day-view" hidden></section>
+      <section class="card" id="billing-card">
+        <div class="card-head">
+          <h2>Billing by client</h2>
+          <button type="button" class="btn ghost small" id="billing-csv">Download CSV</button>
+        </div>
+        <p class="small muted" id="billing-sub"></p>
+        <div class="table-wrap"><table class="grid" id="billing-table"></table></div>
+      </section>
+      <section class="card" id="pay-card">
+        <div class="card-head">
+          <h2>Pay by caregiver</h2>
+          <button type="button" class="btn ghost small" id="pay-csv">Download CSV</button>
+        </div>
+        <p class="small muted" id="pay-sub"></p>
+        <div class="table-wrap"><table class="grid" id="pay-table"></table></div>
+      </section>
+      <p class="small muted notes" id="notes"></p>
+      <p class="small muted notes" id="saved-info"></p>
+    </div>
+  </main>
+
+  <script>
+// Settings for the Shift Schedule page. See README.md.
+window.SCHEDULE_CONFIG = {
+  // The schedule file's clock-in/out times are UTC; they are shown in this time zone.
+  // "America/Denver" is US Mountain Time and switches between MST and MDT automatically.
+  timeZone: "America/Denver",
+
+  // First day of the week view: 0 = Sunday, 1 = Monday, ... 6 = Saturday.
+  weekStartsOn: 0,
+
+  // Shifts for these client names are agency time (on-call, training), not billable visits.
+  // The "On-call & training" checkbox shows or hides them.
+  internalClients: ["RAH On-Call", "RAH Training"]
+};
+
+// Reads the first worksheet of an .xlsx file (or a .csv file) into rows of cell values,
+// entirely in the browser. No library: .xlsx is a zip of XML files, unzipped here with the
+// browser's built-in DecompressionStream.
+(function () {
+  "use strict";
+
+  function u16(b, o) { return b[o] | (b[o + 1] << 8); }
+  function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+
+  // Lists the files in a zip: name -> {method, offset, size}.
+  function zipEntries(bytes) {
+    var eocd = -1;
+    for (var i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+      if (u32(bytes, i) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error("This doesn't look like an .xlsx file.");
+    var count = u16(bytes, eocd + 10);
+    var p = u32(bytes, eocd + 16);
+    var dec = new TextDecoder();
+    var out = {};
+    for (var n = 0; n < count; n++) {
+      if (u32(bytes, p) !== 0x02014b50) throw new Error("The .xlsx file looks damaged.");
+      var method = u16(bytes, p + 10);
+      var csize = u32(bytes, p + 20);
+      var nameLen = u16(bytes, p + 28), extraLen = u16(bytes, p + 30), commentLen = u16(bytes, p + 32);
+      var local = u32(bytes, p + 42);
+      var name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
+      out[name] = { method: method, local: local, size: csize };
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return out;
+  }
+
+  async function readEntry(bytes, entries, name) {
+    var e = entries[name];
+    if (!e) return null;
+    var lh = e.local;
+    var start = lh + 30 + u16(bytes, lh + 26) + u16(bytes, lh + 28);
+    var data = bytes.subarray(start, start + e.size);
+    if (e.method === 0) return new TextDecoder().decode(data);
+    if (e.method !== 8) throw new Error("The .xlsx file uses an unsupported compression.");
+    var stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return await new Response(stream).text();
+  }
+
+  function parseXml(text) {
+    var doc = new DOMParser().parseFromString(text, "application/xml");
+    if (doc.getElementsByTagName("parsererror").length) throw new Error("The .xlsx file looks damaged.");
+    return doc;
+  }
+
+  function textOf(el) {
+    // Joins every <t> inside (rich text has several runs), skipping phonetic hints.
+    var ts = el.getElementsByTagName("t"), s = "";
+    for (var i = 0; i < ts.length; i++) {
+      if (ts[i].parentNode && ts[i].parentNode.localName === "rPh") continue;
+      s += ts[i].textContent;
+    }
+    return s;
+  }
+
+  function colIndex(ref) {
+    var m = /^([A-Z]+)/.exec(ref || ""), n = 0;
+    if (!m) return -1;
+    for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64);
+    return n - 1;
+  }
+
+  async function readXlsx(buffer) {
+    var bytes = new Uint8Array(buffer);
+    var entries = zipEntries(bytes);
+
+    // Find the first sheet through workbook.xml and its relationships.
+    var sheetPath = "xl/worksheets/sheet1.xml";
+    var wbText = await readEntry(bytes, entries, "xl/workbook.xml");
+    var relText = await readEntry(bytes, entries, "xl/_rels/workbook.xml.rels");
+    if (wbText && relText) {
+      var sheet = parseXml(wbText).getElementsByTagName("sheet")[0];
+      var rid = sheet && (sheet.getAttribute("r:id") ||
+        sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
+      var rels = parseXml(relText).getElementsByTagName("Relationship");
+      for (var r = 0; r < rels.length; r++) {
+        if (rels[r].getAttribute("Id") === rid) {
+          var t = rels[r].getAttribute("Target");
+          sheetPath = t.charAt(0) === "/" ? t.slice(1) : "xl/" + t.replace(/^\.\//, "");
+        }
+      }
+    }
+
+    var shared = [];
+    var ssText = await readEntry(bytes, entries, "xl/sharedStrings.xml");
+    if (ssText) {
+      var sis = parseXml(ssText).getElementsByTagName("si");
+      for (var s = 0; s < sis.length; s++) shared.push(textOf(sis[s]));
+    }
+
+    var sheetText = await readEntry(bytes, entries, sheetPath);
+    if (!sheetText) throw new Error("Couldn't find a worksheet in the .xlsx file.");
+    var rowsEl = parseXml(sheetText).getElementsByTagName("row");
+    var rows = [];
+    for (var i = 0; i < rowsEl.length; i++) {
+      var cells = rowsEl[i].getElementsByTagName("c"), row = [];
+      for (var j = 0; j < cells.length; j++) {
+        var c = cells[j], type = c.getAttribute("t"), col = colIndex(c.getAttribute("r"));
+        if (col < 0) col = row.length;
+        var vEl = c.getElementsByTagName("v")[0], v = vEl ? vEl.textContent : null, val;
+        if (type === "s") val = v == null ? null : shared[+v];
+        else if (type === "inlineStr") val = textOf(c);
+        else if (type === "str" || type === "e") val = v;
+        else if (type === "b") val = v === "1";
+        else val = v == null || v === "" ? null : Number(v);
+        row[col] = val;
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  function readCsv(text) {
+    var rows = [], row = [], field = "", q = false;
+    text = text.replace(/^\uFEFF/, "");
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+        else field += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ",") { row.push(field); field = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        row.push(field); rows.push(row); row = []; field = "";
+      } else field += ch;
+    }
+    if (field !== "" || row.length) { row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  window.ScheduleFile = {
+    read: async function (file) {
+      if (/\.csv$/i.test(file.name)) return readCsv(await file.text());
+      if (/\.xls$/i.test(file.name)) throw new Error("Old .xls files can't be read. Save it as .xlsx or .csv and try again.");
+      return readXlsx(await file.arrayBuffer());
+    }
+  };
+})();
+
 // Shift Schedule: reads the WellSky scheduling export (.xlsx or .csv) in the browser and shows
 // the shifts by day, in Mountain Time, with pay and bill rates. Nothing leaves this computer.
 (function () {
@@ -7,7 +419,6 @@
   var TZ = CFG.timeZone || "America/Denver";
   var WEEK_START = CFG.weekStartsOn == null ? 0 : CFG.weekStartsOn;
   var INTERNAL = (CFG.internalClients || []).map(function (s) { return s.toLowerCase(); });
-  var STORE_KEY = "rah-schedule-v1";
   var DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -83,7 +494,7 @@
   // an ISO string, or an Excel date number.
   function parseUtc(v) {
     if (v == null || v === "") return null;
-    if (typeof v === "number") return Math.round((v - 25569) * 86400000);
+    if (typeof v === "number" || /^\d+(\.\d+)?$/.test(str(v))) return Math.round((Number(v) - 25569) * 86400000);
     var m = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|UTC)?$/i.exec(str(v));
     if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
     m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(str(v));
@@ -473,31 +884,59 @@
     $("file-info").textContent = state.fileName + " · " + state.shifts.length + " shifts, " +
       prettyDay(first) + " – " + prettyDay(last) + ", " + last.slice(0, 4) + " · Mountain Time";
   }
+  // google.script.run calls the functions in Code.gs, as the signed-in person.
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+  function errText(err) { return String((err && err.message) || err || "unknown error").replace(/^Exception:\s*/, ""); }
+  function setSavedInfo(savedAt) {
+    var d = savedAt ? new Date(savedAt) : null;
+    $("saved-info").textContent = d && !isNaN(d) ? "Schedule last loaded " + d.toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" }) + " (Mountain Time)." : "";
+  }
+  function useRows(rows, fileName) {
+    state.shifts = buildShifts(rows);
+    state.fileName = fileName;
+    state.day = chooseStartDay();
+    setFileInfo();
+    render();
+  }
   async function loadFile(file) {
     showError("");
+    var label = $("file-label"), before = label.firstChild.textContent;
+    label.firstChild.textContent = "Saving…";
     try {
       var rows = await window.ScheduleFile.read(file);
-      state.shifts = buildShifts(rows);
-      state.fileName = file.name;
-      state.day = chooseStartDay();
-      save();
-      setFileInfo();
-      render();
+      buildShifts(rows); // check it before replacing the saved schedule
+      var res = await call("saveSchedule", file.name, rows);
+      useRows(rows, file.name);
+      setSavedInfo(res && res.savedAt);
     } catch (err) {
-      state.shifts = [];
+      if (!state.shifts.length) { $("start-title").textContent = "Couldn't load that file"; $("start-empty").hidden = false; }
       render();
-      showError("Couldn't open " + file.name + ": " + (err && err.message ? err.message : err));
+      showError("Couldn't load " + file.name + ": " + errText(err) + (state.shifts.length ? " The schedule shown is the one saved before." : ""));
+    } finally {
+      label.firstChild.textContent = before;
     }
   }
-  // Kept only for this browser tab (sessionStorage), so a refresh doesn't lose it.
-  function save() {
-    try { sessionStorage.setItem(STORE_KEY, JSON.stringify({ fileName: state.fileName, shifts: state.shifts })); } catch (e) { /* too big or blocked: fine */ }
-  }
-  function restore() {
+  async function loadSaved() {
     try {
-      var d = JSON.parse(sessionStorage.getItem(STORE_KEY) || "null");
-      if (d && d.shifts && d.shifts.length) { state.shifts = d.shifts; state.fileName = d.fileName; state.day = chooseStartDay(); setFileInfo(); }
-    } catch (e) { /* ignore */ }
+      var d = await call("getSchedule");
+      if (d && d.rows && d.rows.length > 1) {
+        useRows(d.rows, d.fileName);
+        setSavedInfo(d.savedAt);
+        return;
+      }
+      $("start-title").textContent = "Load the WellSky scheduling export";
+      $("start-empty").hidden = false;
+    } catch (err) {
+      $("start-title").textContent = "Couldn't load the schedule";
+      $("start-empty").hidden = false;
+      showError(errText(err));
+    }
   }
 
   // ---------- events ----------
@@ -533,6 +972,10 @@
     else if (e.key === "ArrowRight") $("next").click();
   });
 
-  restore();
   render();
+  loadSaved();
 })();
+
+  </script>
+</body>
+</html>

@@ -277,7 +277,8 @@ every shift by time, with the client, the caregiver, the caregiver's **pay rate*
 client's **bill rate**, plus **Billing by client** (every shift for each client: date, time,
 caregiver, service, hours, rate and amount, then the client's total) and **Pay by caregiver**
 (every shift each caregiver worked: date, time, client, hours, rate and pay including any
-overtime, then their total), each with a grand total and **Download CSV**. Click any shift in these tables to change its
+overtime, then their total), each with a grand total and **Download CSV**. Both tables scroll in their own box, with the
+header row frozen at the top and the client or caregiver name on every row. Click any shift in these tables to change its
 times or caregiver: it's the same change box as the schedule, so the schedule and the totals
 update together. The export's clock-in/out times are UTC; the page shows them in US
 Mountain Time (MST/MDT handled automatically) and lists each shift on the day it starts.
@@ -313,7 +314,7 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   caregiver** show Miles, Mileage, Expenses and a Total per shift, per person and overall.
 - **Travel between clients (admin only):** when a caregiver's next shift, for a different
   client, starts **2 hours or less** after the last one ends, **Pay by caregiver** adds a
-  travel row (in italics) paid at **$16.82/hr** for the drive time (`TRAVEL_PAY_RATE` and
+  travel row (light blue) paid at **$16.82/hr** for the drive time (`TRAVEL_PAY_RATE` and
   `TRAVEL_MAX_GAP_MINUTES` in Code.gs). Clients aren't billed for it. The drive time is Google
   Maps' driving time between the two clients' addresses, looked up by the script (inside
   Google) and kept in the **Travel times** tab, where you can change any pair's minutes. Click

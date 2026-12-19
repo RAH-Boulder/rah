@@ -22,6 +22,7 @@
   --warn-bg: #fdf2dc;
   --clocked-in: #fff1a8;
   --clocked-out: #c9efd4;
+  --travel-bg: #dceefd;
   --shadow: 0 1px 2px rgba(31, 42, 55, .06), 0 2px 8px rgba(31, 42, 55, .05);
 }
 @media (prefers-color-scheme: dark) {
@@ -40,6 +41,7 @@
     --warn-bg: #3a2f17;
     --clocked-in: #4a4216;
     --clocked-out: #1d4a30;
+    --travel-bg: #1c3347;
     --shadow: none;
   }
 }
@@ -166,6 +168,12 @@ body.dragging .drop { border-color: var(--accent); background: var(--accent-soft
 /* Tables */
 .table-wrap { overflow-x: auto; margin: 8px -16px 0; padding: 0 16px; }
 table.grid { width: 100%; border-collapse: collapse; font-size: .875rem; }
+/* Billing and pay: the table scrolls in its own box so the header row and each person's name
+   stay in view. */
+.table-wrap.frozen { max-height: calc(100vh - var(--top-h, 0px) - 24px); overflow: auto; overscroll-behavior: contain; }
+.table-wrap.frozen thead th { position: sticky; top: 0; z-index: 2; background: var(--card); }
+.table-wrap.frozen tbody td.who { color: var(--muted); font-weight: 400; }
+.table-wrap.frozen tbody tr.group-first td.who { color: var(--ink); font-weight: 600; }
 .grid th { text-align: left; white-space: nowrap; border-bottom: 2px solid var(--line); color: var(--muted); padding: 8px 6px; }
 .grid td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .grid .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -221,8 +229,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
 @media (max-width: 420px) { .clock-line { grid-template-columns: 1fr 1fr; } .clock-line .btn { grid-column: 1 / 3; margin-top: 8px; } }
 #ed-clock-who { margin: 8px 0 0; }
 #ex-info { margin: 6px 0 0; }
-.grid tr.travel td { background: var(--bg); font-style: italic; }
-.grid tr.travel td:first-child { font-style: normal; background: transparent; }
+.grid tr.travel td { background: var(--travel-bg); font-style: italic; }
 .grid tr.travel.deleted td { text-decoration: line-through; opacity: .55; }
 .grid tr.travel .edited-tag { font-style: normal; text-decoration: none; }
 .needs-time { color: var(--accent); font-weight: 600; font-style: normal; }
@@ -300,7 +307,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
           <button type="button" class="btn ghost small" id="billing-csv">Download CSV</button>
         </div>
         <p class="small muted" id="billing-sub"></p>
-        <div class="table-wrap"><table class="grid" id="billing-table"></table></div>
+        <div class="table-wrap frozen"><table class="grid" id="billing-table"></table></div>
       </section>
       <section class="card admin-only" id="pay-card" hidden>
         <div class="card-head">
@@ -308,7 +315,7 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
           <button type="button" class="btn ghost small" id="pay-csv">Download CSV</button>
         </div>
         <p class="small muted" id="pay-sub"></p>
-        <div class="table-wrap"><table class="grid" id="pay-table"></table></div>
+        <div class="table-wrap frozen"><table class="grid" id="pay-table"></table></div>
       </section>
       <p class="small muted notes" id="notes"></p>
       <p class="small muted notes" id="saved-info"></p>
@@ -1387,7 +1394,7 @@ window.SCHEDULE_CONFIG = {
             onclick: function () { openTravel(s); },
             onkeydown: function (e) { if (e.key === "Enter") openTravel(s); }
           },
-            h("td", { class: "strong", text: i === 0 ? g.name : "" }),
+            h("td", { class: "strong who", text: g.name }),
             h("td", { class: "nowrap", text: r.date }),
             h("td", { class: "nowrap" }, r.time, tag),
             h("td", { text: r.other }),
@@ -1405,7 +1412,7 @@ window.SCHEDULE_CONFIG = {
           onclick: function () { openEditor(s); },
           onkeydown: function (e) { if (e.key === "Enter") openEditor(s); }
         },
-          h("td", { class: "strong", text: i === 0 ? g.name + (bill && g.payer ? " (" + g.payer + ")" : "") : "" }),
+          h("td", { class: "strong who", text: i === 0 ? g.name + (bill && g.payer ? " (" + g.payer + ")" : "") : g.name }),
           h("td", { class: "nowrap", text: r.date }),
           h("td", { class: "nowrap" }, r.time, tagFor(s)),
           h("td", { text: r.other }),
@@ -1452,7 +1459,7 @@ window.SCHEDULE_CONFIG = {
   }
   function renderPay(list) {
     var groups = shiftGroups(list, "pay");
-    $("pay-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a shift or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount), plus mileage at " + money(MILEAGE_RATE) + "/mile and client expenses paid back. Travel (italic rows): when the next shift, for a different client, starts " + TRAVEL_GAP_MINUTES / 60 + " hours or less after the last one ends, the drive time (Google Maps) is paid at " + money(TRAVEL_RATE) + "/hr; clients aren't billed for it. Click a travel row to change or delete it." +
+    $("pay-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a shift or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount), plus mileage at " + money(MILEAGE_RATE) + "/mile and client expenses paid back. Travel (light blue rows): when the next shift, for a different client, starts " + TRAVEL_GAP_MINUTES / 60 + " hours or less after the last one ends, the drive time (Google Maps) is paid at " + money(TRAVEL_RATE) + "/hr; clients aren't billed for it. Click a travel row to change or delete it." +
       (state.travel.busy ? " Looking up drive times…" : "") +
       (state.isAdmin && !state.travel.clients ? " To work out travel, load the WellSky client list (with addresses) using Load new export." : "") +
       (state.travel.missing.length ? " No address for: " + state.travel.missing.join(", ") + " (travel to or from them needs a time entered)." : "");

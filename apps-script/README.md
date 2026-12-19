@@ -311,6 +311,17 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   the caregiver on the shift at **$0.70/mile** (`MILEAGE_RATE` in Code.gs); client expenses are
   billed to the client and paid back to the caregiver. **Billing by client** and **Pay by
   caregiver** show Miles, Mileage, Expenses and a Total per shift, per person and overall.
+- **Travel between clients (admin only):** when a caregiver's next shift, for a different
+  client, starts **2 hours or less** after the last one ends, **Pay by caregiver** adds a
+  travel row (in italics) paid at **$16.82/hr** for the drive time (`TRAVEL_PAY_RATE` and
+  `TRAVEL_MAX_GAP_MINUTES` in Code.gs). Clients aren't billed for it. The drive time is Google
+  Maps' driving time between the two clients' addresses, looked up by the script (inside
+  Google) and kept in the **Travel times** tab, where you can change any pair's minutes. Click
+  a travel row to change its minutes, **Delete travel**, **Restore travel** or **Use Google
+  Maps time**; those changes go in the **Travel** tab. To give the script the addresses, click
+  **Load new export** and pick the WellSky client list (the file with CLIENT_ADDRESS_LINE_1):
+  only names and addresses are kept, in the **Clients** tab. Run `authorizeMaps` once from the
+  Apps Script editor so Google allows the Maps lookups.
 - **Clock in / clock out:** anyone with access can click a shift. Clock-in and clock-out each
   have a date and time box (filled with the shift's scheduled start and end) and a button: keep it or type whatever time you
   want and click **Clock in** or **Clock out**. Nothing is refused: change the time and click

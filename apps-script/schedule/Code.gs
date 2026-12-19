@@ -47,12 +47,25 @@ const WEEKEND_BILL_EXTRA = 3;
 // Mileage: billed to the client and paid to the caregiver on the shift, per mile.
 const MILEAGE_RATE = 0.70;
 
+// Travel between clients: when a caregiver's next shift (for a different client) starts this
+// many minutes or less after the last one ends, they're paid for the drive at TRAVEL_PAY_RATE per
+// hour (the agency pays it; clients aren't billed). The drive time is Google Maps' driving time
+// between the two clients' addresses, saved in the "Travel times" tab (edit it there to change it).
+const TRAVEL_PAY_RATE = 16.82;
+const TRAVEL_MAX_GAP_MINUTES = 120;
+
 // A clock-in this many minutes after the scheduled start shows as "Late".
 const LATE_MINUTES = 10;
 
 const SHIFTS_TAB = "Shifts";
 const CLOCK_TAB = "Clock";
 const EXTRAS_TAB = "Mileage";
+const CLIENTS_TAB = "Clients";
+const CLIENT_HEADERS = ["Client ID", "First name", "Last name", "Address", "Address line 2", "City", "State", "Zip"];
+const TRAVEL_TIMES_TAB = "Travel times";
+const TRAVEL_TIME_HEADERS = ["Pair", "Client A", "Client B", "Minutes", "Miles", "Looked up at"];
+const TRAVEL_TAB = "Travel";
+const TRAVEL_HEADERS = ["Key", "Caregiver", "From client", "To client", "Date", "Minutes", "Deleted", "Edited by", "Edited at"];
 const EXTRAS_HEADERS = ["Key", "Client", "Caregiver", "Scheduled start", "Miles", "Client expenses", "Expense note",
   "Entered by", "Entered at"];
 const CLOCK_HEADERS = ["Key", "Client", "Caregiver", "Scheduled start", "Scheduled end", "Clock in", "Clock out",
@@ -94,6 +107,7 @@ function getSchedule() {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHIFTS_TAB);
   const settings = settings_(isAdmin);
   if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, settings: settings, rows: null, edits: [], clocks: [], extras: [] };
+  const travel = isAdmin ? { times: readTravelTimes_(), edits: readTravel_(), clients: readClients_().length } : null;
   const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
   // Dates typed or imported into the sheet come back as the wall-clock time that was in the
@@ -112,7 +126,7 @@ function getSchedule() {
   }
   const props = PropertiesService.getScriptProperties();
   return { isAdmin: isAdmin, settings: settings, fileName: props.getProperty("fileName") || SHIFTS_TAB + " tab",
-    savedAt: props.getProperty("savedAt") || "", rows: rows, edits: readEdits_(), clocks: readClocks_(), extras: readExtras_() };
+    savedAt: props.getProperty("savedAt") || "", rows: rows, edits: readEdits_(), clocks: readClocks_(), extras: readExtras_(), travel: travel };
 }
 
 /** Rates go only to admins; everyone gets the on-call client names and the late limit. */
@@ -123,6 +137,8 @@ function settings_(isAdmin) {
     s.weekendPayExtra = WEEKEND_PAY_EXTRA;
     s.weekendBillExtra = WEEKEND_BILL_EXTRA;
     s.mileageRate = MILEAGE_RATE;
+    s.travelPayRate = TRAVEL_PAY_RATE;
+    s.travelMaxGapMinutes = TRAVEL_MAX_GAP_MINUTES;
   }
   return s;
 }
@@ -309,6 +325,175 @@ function readExtras_() {
       return { key: String(r[0]), miles: Number(r[4]) || 0, expenses: Number(r[5]) || 0, note: String(r[6]),
         by: String(r[7]), at: r[8] instanceof Date ? r[8].toISOString() : String(r[8]) };
     });
+}
+
+// ---------- Clients and travel (admin only) ----------
+
+/** Saves the client list (names and addresses only; phone numbers are left out). */
+function saveClients(rows) {
+  requireAllowed_();
+  if (!isAdmin_()) throw new Error("Only " + ADMIN_EMAILS.join(", ") + " can load client addresses.");
+  if (!Array.isArray(rows) || rows.length < 2) throw new Error("The file has no rows.");
+  const head = rows[0].map(function (c) { return String(c == null ? "" : c).trim().toUpperCase(); });
+  const col = function (n) { return head.indexOf(n); };
+  const want = ["CLIENT_ID", "CLIENT_FIRST_NAME", "CLIENT_LAST_NAME", "CLIENT_ADDRESS_LINE_1", "CLIENT_ADDRESS_LINE_2",
+    "CLIENT_CITY", "CLIENT_STATE", "CLIENT_ZIP_CODE"].map(col);
+  if (want[3] < 0) throw new Error("Couldn't find the CLIENT_ADDRESS_LINE_1 column.");
+  const out = rows.slice(1).map(function (r) {
+    return want.map(function (i) { return i < 0 || r[i] == null ? "" : String(r[i]).trim().slice(0, 200); });
+  }).filter(function (r) { return r[1] || r[2]; });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sh = ss.getSheetByName(CLIENTS_TAB) || ss.insertSheet(CLIENTS_TAB);
+    sh.clear();
+    sh.getRange(1, 1, 1, CLIENT_HEADERS.length).setValues([CLIENT_HEADERS]).setFontWeight("bold");
+    if (out.length) sh.getRange(2, 1, out.length, CLIENT_HEADERS.length).setNumberFormat("@").setValues(out);
+    sh.setFrozenRows(1);
+  } finally {
+    lock.releaseLock();
+  }
+  return { count: out.length };
+}
+
+/**
+ * Driving minutes between pairs of clients: pairs = [{ key, a: { id, name }, b: { id, name } }].
+ * Uses the "Travel times" tab, and looks up (Google Maps) up to `limit` pairs it doesn't have yet.
+ * Returns { times: [{ key, minutes }], missing: [client names with no address], more: true if
+ * pairs are left to look up (call again) }.
+ */
+function getTravelTimes(pairs) {
+  requireAllowed_();
+  if (!isAdmin_()) throw new Error("No access.");
+  if (!Array.isArray(pairs)) pairs = [];
+  const clients = readClients_();
+  const byId = {}, byName = {};
+  clients.forEach(function (c) {
+    if (c.id) byId[c.id] = c;
+    byName[normName_(c.first + " " + c.last)] = c;
+  });
+  const find = function (x) { return (x && x.id && byId[String(x.id)]) || (x && byName[normName_(x.name)]) || null; };
+  const known = {};
+  readTravelTimes_().forEach(function (t) { known[t.key] = t; });
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(TRAVEL_TIMES_TAB);
+  const missing = {}, added = [];
+  let looked = 0, more = false;
+  const started = Date.now();
+  pairs.slice(0, 2000).forEach(function (p) {
+    if (!p || !p.key || known[p.key]) return;
+    const a = find(p.a), b = find(p.b);
+    if (!a || !a.address) { missing[p.a && p.a.name] = 1; return; }
+    if (!b || !b.address) { missing[p.b && p.b.name] = 1; return; }
+    if (looked >= 60 || Date.now() - started > 240000) { more = true; return; }
+    looked++;
+    let minutes = "", miles = "";
+    try {
+      const d = Maps.newDirectionFinder().setOrigin(a.address).setDestination(b.address)
+        .setMode(Maps.DirectionFinder.Mode.DRIVING).getDirections();
+      const leg = d && d.routes && d.routes[0] && d.routes[0].legs && d.routes[0].legs[0];
+      if (leg) { minutes = Math.round(leg.duration.value / 60); miles = Math.round(leg.distance.value / 1609.344 * 10) / 10; }
+    } catch (err) { /* left blank: shows as "no drive time" on the page */ }
+    const row = [p.key, a.first + " " + a.last, b.first + " " + b.last, String(minutes), String(miles), new Date().toISOString()];
+    added.push(row);
+    known[p.key] = { key: p.key, minutes: minutes === "" ? null : minutes };
+  });
+  if (added.length) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      if (!sh) { sh = ss.insertSheet(TRAVEL_TIMES_TAB); sh.setFrozenRows(1); }
+      sh.getRange(1, 1, 1, TRAVEL_TIME_HEADERS.length).setValues([TRAVEL_TIME_HEADERS]).setFontWeight("bold");
+      sh.getRange(sh.getLastRow() + 1, 1, added.length, TRAVEL_TIME_HEADERS.length).setNumberFormat("@").setValues(added);
+    } finally {
+      lock.releaseLock();
+    }
+  }
+  return { times: Object.keys(known).map(function (k) { return { key: k, minutes: known[k].minutes }; }),
+    missing: Object.keys(missing).filter(function (n) { return n && n !== "undefined"; }), more: more };
+}
+
+/** Changes (minutes) or deletes one travel line: { key, caregiver, from, to, date, minutes, deleted }. */
+function saveTravel(e) {
+  requireAllowed_();
+  if (!isAdmin_()) throw new Error("No access.");
+  if (!e || typeof e.key !== "string" || !e.key || e.key.length > 400) throw new Error("Missing travel line.");
+  const minutes = e.minutes === "" || e.minutes == null ? "" : Number(e.minutes);
+  if (minutes !== "" && (!isFinite(minutes) || minutes < 0 || minutes > 600)) throw new Error("Minutes must be a number.");
+  const row = [e.key, String(e.caregiver || "").slice(0, 120), String(e.from || "").slice(0, 120), String(e.to || "").slice(0, 120),
+    String(e.date || "").slice(0, 20), String(minutes), e.deleted ? "Yes" : "", currentEmail_(), new Date().toISOString()];
+  withTravel_(function (sh, keys) {
+    const i = keys.indexOf(e.key);
+    const range = i >= 0 ? sh.getRange(i + 2, 1, 1, TRAVEL_HEADERS.length) : sh.getRange(sh.getLastRow() + 1, 1, 1, TRAVEL_HEADERS.length);
+    range.setNumberFormat("@").setValues([row]);
+  });
+  return readTravel_();
+}
+/** Puts a travel line back to the worked-out drive time. */
+function resetTravel(key) {
+  requireAllowed_();
+  if (!isAdmin_()) throw new Error("No access.");
+  withTravel_(function (sh, keys) {
+    const i = keys.indexOf(String(key));
+    if (i >= 0) sh.deleteRow(i + 2);
+  });
+  return readTravel_();
+}
+
+/** Run this once from the Apps Script editor so Google asks to allow Google Maps. */
+function authorizeMaps() {
+  const d = Maps.newDirectionFinder().setOrigin("Boulder, CO").setDestination("Longmont, CO").getDirections();
+  Logger.log("Google Maps works: " + (d.routes && d.routes[0] ? d.routes[0].legs[0].duration.text : "no route"));
+}
+
+function withTravel_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(TRAVEL_TAB);
+    if (!sh) { sh = ss.insertSheet(TRAVEL_TAB); sh.setFrozenRows(1); }
+    sh.getRange(1, 1, 1, TRAVEL_HEADERS.length).setValues([TRAVEL_HEADERS]).setFontWeight("bold");
+    const n = sh.getLastRow() - 1;
+    const keys = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    fn(sh, keys);
+  } finally {
+    lock.releaseLock();
+  }
+}
+function readTravel_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TRAVEL_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, TRAVEL_HEADERS.length).getValues()
+    .filter(function (r) { return r[0]; })
+    .map(function (r) {
+      return { key: String(r[0]), minutes: r[5] === "" ? null : Number(r[5]), deleted: String(r[6]).toLowerCase() === "yes",
+        by: String(r[7]), at: r[8] instanceof Date ? r[8].toISOString() : String(r[8]) };
+    });
+}
+function readTravelTimes_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TRAVEL_TIMES_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, TRAVEL_TIME_HEADERS.length).getValues()
+    .filter(function (r) { return r[0]; })
+    .map(function (r) {
+      const m = r[3] === "" || r[3] == null ? null : Number(r[3]);
+      return { key: String(r[0]), minutes: isFinite(m) ? m : null };
+    });
+}
+function readClients_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CLIENTS_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, CLIENT_HEADERS.length).getValues().map(function (r) {
+    const parts = [r[3], r[4], r[5], [r[6], r[7]].filter(String).join(" ")].map(function (x) { return String(x).trim(); }).filter(String);
+    return { id: String(r[0]).trim(), first: String(r[1]).trim(), last: String(r[2]).trim(), address: r[3] ? parts.join(", ") : "" };
+  });
+}
+// Lower case, no accents, no "(HP)"-style notes, single spaces.
+function normName_(n) {
+  return String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\([^)]*\)/g, " ")
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 function clockSheet_() {

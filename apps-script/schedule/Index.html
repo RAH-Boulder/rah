@@ -221,6 +221,11 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
 @media (max-width: 420px) { .clock-line { grid-template-columns: 1fr 1fr; } .clock-line .btn { grid-column: 1 / 3; margin-top: 8px; } }
 #ed-clock-who { margin: 8px 0 0; }
 #ex-info { margin: 6px 0 0; }
+.grid tr.travel td { background: var(--bg); font-style: italic; }
+.grid tr.travel td:first-child { font-style: normal; background: transparent; }
+.grid tr.travel.deleted td { text-decoration: line-through; opacity: .55; }
+.grid tr.travel .edited-tag { font-style: normal; text-decoration: none; }
+.needs-time { color: var(--accent); font-weight: 600; font-style: normal; }
 .sh-extra { font-size: .72rem; color: var(--ink); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .day-col .sh-extra { grid-column: 2 / 4; }
 #ed-clock-status { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -372,6 +377,24 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
         <span class="spacer"></span>
         <button type="button" class="btn ghost" id="ed-revert" hidden>Change back to WellSky</button>
         <button type="button" class="btn ghost danger" id="ed-delete" hidden>Delete shift</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="travel-ed" aria-labelledby="tr-title">
+    <form id="tr-form" class="ed">
+      <h2 id="tr-title">Travel time</h2>
+      <p class="ed-client" id="tr-route"></p>
+      <p class="small muted" id="tr-info"></p>
+      <label>Minutes of travel to pay<input type="text" id="tr-minutes" inputmode="decimal" autocomplete="off" placeholder="e.g. 15"></label>
+      <p class="small muted" id="tr-pay"></p>
+      <p class="error" id="tr-error" role="alert" hidden></p>
+      <div class="ed-btns">
+        <button type="submit" class="btn">Save</button>
+        <button type="button" class="btn ghost" id="tr-cancel">Cancel</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="tr-reset" hidden>Use Google Maps time</button>
+        <button type="button" class="btn ghost danger" id="tr-delete">Delete travel</button>
       </div>
     </form>
   </dialog>
@@ -557,7 +580,8 @@ window.SCHEDULE_CONFIG = {
   var WEEKEND_DAYS = CFG.weekendDays || [0, 6];
   var WEEKEND_SERVICES = (CFG.weekendServices || ["Personal", "Homemaker"]).map(function (s) { return s.toLowerCase(); });
   // Set from Code.gs (applySettings). Rates are only sent to admins.
-  var WEEKEND_PAY_EXTRA = 0, WEEKEND_BILL_EXTRA = 0, ON_CALL_PAY_RATE = null, LATE_MINUTES = 10, MILEAGE_RATE = null;
+  var WEEKEND_PAY_EXTRA = 0, WEEKEND_BILL_EXTRA = 0, ON_CALL_PAY_RATE = null, LATE_MINUTES = 10, MILEAGE_RATE = null,
+    TRAVEL_RATE = null, TRAVEL_GAP_MINUTES = 120;
   var ON_CALL = ["rah on-call"];
   function applySettings(st) {
     st = st || {};
@@ -565,6 +589,8 @@ window.SCHEDULE_CONFIG = {
     WEEKEND_BILL_EXTRA = num(st.weekendBillExtra) || 0;
     ON_CALL_PAY_RATE = num(st.onCallPayRate);
     MILEAGE_RATE = num(st.mileageRate);
+    TRAVEL_RATE = num(st.travelPayRate);
+    if (num(st.travelMaxGapMinutes) != null) TRAVEL_GAP_MINUTES = num(st.travelMaxGapMinutes);
     if (num(st.lateMinutes) != null) LATE_MINUTES = num(st.lateMinutes);
     if (Array.isArray(st.onCallClients)) ON_CALL = st.onCallClients.map(function (x) { return String(x).trim().toLowerCase(); });
   }
@@ -573,7 +599,7 @@ window.SCHEDULE_CONFIG = {
 
   // isAdmin: set by the Google Sheet script. Only admins see pay, billing and amounts (for
   // everyone else the script leaves those columns out of the data altogether).
-  var state = { shifts: [], rows: null, edits: {}, clocks: {}, extras: {}, fileName: "", view: "week", day: null, search: "", showInternal: true, showDeleted: false, isAdmin: false };
+  var state = { shifts: [], rows: null, edits: {}, clocks: {}, extras: {}, travel: { times: {}, edits: {}, clients: 0, missing: [], busy: false }, fileName: "", view: "week", day: null, search: "", showInternal: true, showDeleted: false, isAdmin: false };
   function setEdits(list) {
     state.edits = {};
     (list || []).forEach(function (e) { if (e && e.key) state.edits[e.key] = e; });
@@ -601,6 +627,91 @@ window.SCHEDULE_CONFIG = {
     if (!state.rows) return;
     state.shifts = buildShifts(state.rows, state.edits);
     render();
+    lookUpTravel();
+  }
+
+  // ---------- travel between clients (admin only) ----------
+  // A caregiver going from one client's shift to a different client's shift that starts
+  // TRAVEL_GAP_MINUTES or less later is paid for the drive at TRAVEL_RATE per hour (the agency
+  // pays it; the client isn't billed). The drive time is Google Maps' (looked up by Code.gs and
+  // kept in the sheet's "Travel times" tab); each travel line can be changed or deleted.
+  function setTravel(t) {
+    t = t || {};
+    var tr = state.travel;
+    tr.times = {}; tr.edits = {};
+    (t.times || []).forEach(function (x) { tr.times[x.key] = x.minutes; });
+    (t.edits || []).forEach(function (x) { tr.edits[x.key] = x; });
+    tr.clients = t.clients || 0;
+  }
+  function clientRef(s) { return s.clientId || ("name:" + normName(s.client)); }
+  function travelLines() {
+    if (!state.isAdmin || TRAVEL_RATE == null) return [];
+    var byCg = {};
+    state.shifts.forEach(function (s) {
+      if (s.part !== 1 || s.deleted || s.internal || s.fullEnd == null) return;
+      var k = s.caregiver.toLowerCase();
+      if (k === "(no caregiver)") return;
+      (byCg[k] = byCg[k] || []).push(s);
+    });
+    var out = [];
+    Object.keys(byCg).forEach(function (k) {
+      var list = byCg[k].sort(function (a, b) { return a.fullStart - b.fullStart; });
+      for (var i = 1; i < list.length; i++) {
+        var a = list[i - 1], b = list[i];
+        var gap = b.fullStart - a.fullEnd;
+        if (gap < 0 || gap > TRAVEL_GAP_MINUTES * 60000) continue;
+        var ra = clientRef(a), rb = clientRef(b);
+        if (ra === rb || normName(a.client) === normName(b.client)) continue; // same client: no drive
+        var pair = [ra, rb].sort().join("|");
+        var key = k + "|" + a.key + "|" + b.key;
+        var auto = state.travel.times[pair];
+        var e = state.travel.edits[key];
+        var minutes = e && e.minutes != null ? e.minutes : auto;
+        var hours = minutes == null ? null : Math.round(minutes / 60 * 10000) / 10000;
+        var l = local(a.fullEnd);
+        out.push({
+          travel: true, key: key, pair: pair, caregiver: a.caregiver, from: a, to: b,
+          day: l.day, start: a.fullEnd, end: b.fullStart, gapMin: Math.round(gap / 60000),
+          auto: auto, minutes: minutes, hours: hours, edit: e || null, deleted: !!(e && e.deleted),
+          amt: hours == null ? null : Math.round(hours * TRAVEL_RATE * 100) / 100
+        });
+      }
+    });
+    return out;
+  }
+  // Looks up drive times the page doesn't have yet (a few dozen at a time).
+  var travelTimer = null;
+  function lookUpTravel() {
+    clearTimeout(travelTimer);
+    travelTimer = setTimeout(async function () {
+      if (!state.isAdmin || TRAVEL_RATE == null || state.travel.busy || !state.travel.clients) return;
+      var asked = {}, pairs = [];
+      travelLines().forEach(function (t) {
+        if (t.pair in state.travel.times || asked[t.pair]) return;
+        asked[t.pair] = 1;
+        pairs.push({ key: t.pair, a: { id: t.from.clientId, name: t.from.client }, b: { id: t.to.clientId, name: t.to.client } });
+      });
+      if (!pairs.length) return;
+      state.travel.busy = true;
+      render();
+      try {
+        for (var round = 0; round < 20; round++) {
+          var res = await call("getTravelTimes", pairs);
+          (res.times || []).forEach(function (x) { state.travel.times[x.key] = x.minutes; });
+          state.travel.missing = res.missing || [];
+          // Pairs with a client that has no address stay without a time (click to enter one).
+          pairs.forEach(function (p) { if (!(p.key in state.travel.times) && !res.more) state.travel.times[p.key] = null; });
+          if (!res.more) break;
+          pairs = pairs.filter(function (p) { return !(p.key in state.travel.times); });
+          render();
+        }
+      } catch (err) {
+        showError("Couldn't look up travel times: " + errText(err));
+      } finally {
+        state.travel.busy = false;
+        render();
+      }
+    }, 300);
   }
   function setAdmin(isAdmin) {
     state.isAdmin = !!isAdmin;
@@ -1202,11 +1313,24 @@ window.SCHEDULE_CONFIG = {
   function shiftGroups(list, kind) {
     var bill = kind === "billing";
     var map = {};
+    if (!bill) {
+      // Travel lines between this period's shifts.
+      var r = range();
+      travelLines().forEach(function (t) {
+        if (t.day < r[0] || t.day > r[1] || (state.search && !visible(t.from) && !visible(t.to))) return;
+        var g = map[t.caregiver] = map[t.caregiver] || { name: t.caregiver, payer: "", rows: [], keys: {}, hours: 0, amt: 0, ot: 0, miles: 0, mileAmt: 0, expenses: 0, total: 0, travel: 0 };
+        g.rows.push(t);
+        if (t.deleted) return;
+        g.hours += t.hours || 0; g.amt += t.amt || 0; g.total += t.amt || 0;
+        g.travel = (g.travel || 0) + (t.hours || 0);
+      });
+    }
     list.forEach(function (s) {
       if (s.deleted || (bill && s.internal)) return;
       var name = bill ? s.client : s.caregiver;
       var g = map[name] = map[name] || { name: name, payer: s.payer, rows: [], keys: {}, hours: 0, amt: 0, ot: 0, miles: 0, mileAmt: 0, expenses: 0, total: 0 };
-      if (g.payer !== s.payer) g.payer = "Mixed";
+      if (!g.payer) g.payer = s.payer;
+      else if (g.payer !== s.payer) g.payer = "Mixed";
       g.rows.push(s);
       g.keys[s.key] = 1;
       g.hours += s.hours || 0;
@@ -1219,12 +1343,20 @@ window.SCHEDULE_CONFIG = {
     return Object.keys(map).sort(function (x, y) { return x.localeCompare(y); }).map(function (k) {
       var g = map[k];
       g.n = Object.keys(g.keys).length;
+      g.travel = g.travel || 0;
       g.rows.sort(function (x, y) { return x.start - y.start; });
       return g;
     });
   }
   function shiftRow(s, kind) {
     var bill = kind === "billing";
+    if (s.travel) {
+      return {
+        date: prettyDay(s.day), day: s.day, time: timeLabel(local(s.start)) + " – " + timeLabel(local(s.end)),
+        other: "Travel: " + s.from.client + " → " + s.to.client, service: "Travel" + (s.minutes != null ? " (" + hrs(s.minutes) + " min)" : ""),
+        hours: s.hours, rate: money(TRAVEL_RATE) + "/hr", amt: s.amt, ot: 0, x: null, total: s.amt
+      };
+    }
     return {
       date: prettyDay(s.day), day: s.day,
       time: s.startLabel + " – " + (s.end == null ? "(no clock-out)" : s.endLabel),
@@ -1247,6 +1379,25 @@ window.SCHEDULE_CONFIG = {
     groups.forEach(function (g) {
       g.rows.forEach(function (s, i) {
         var r = shiftRow(s, kind);
+        if (s.travel) {
+          // Travel: click to change the minutes or delete it.
+          var tag = s.deleted ? h("span", { class: "edited-tag del", text: "Deleted" }) : s.edit ? h("span", { class: "edited-tag", text: "Edited" }) : "";
+          return body.append(h("tr", {
+            class: "clickable travel" + (s.deleted ? " deleted" : "") + (i === 0 ? " group-first" : ""), tabindex: "0", title: "Click to change or delete this travel time",
+            onclick: function () { openTravel(s); },
+            onkeydown: function (e) { if (e.key === "Enter") openTravel(s); }
+          },
+            h("td", { class: "strong", text: i === 0 ? g.name : "" }),
+            h("td", { class: "nowrap", text: r.date }),
+            h("td", { class: "nowrap" }, r.time, tag),
+            h("td", { text: r.other }),
+            h("td", null, r.service, s.minutes == null ? h("span", { class: "needs-time", text: state.travel.busy && s.auto === undefined ? " · looking up…" : " · needs a time" }) : ""),
+            h("td", { class: "num", text: hrs(r.hours) }),
+            h("td", { class: "num", text: r.rate }),
+            h("td", { class: "num", text: money(r.amt) }),
+            h("td"), h("td"), h("td"),
+            h("td", { class: "num strong", text: money(r.total) })));
+        }
         // Click a row to change that shift (same box as the schedule above); the schedule and
         // these totals update when it's saved.
         body.append(h("tr", {
@@ -1268,7 +1419,7 @@ window.SCHEDULE_CONFIG = {
           h("td", { class: "num strong", text: money(r.total) })));
       });
       body.append(h("tr", { class: "subtotal" },
-        h("td", { colspan: "5", text: g.name + " total (" + g.n + " shift" + (g.n === 1 ? "" : "s") + ")" }),
+        h("td", { colspan: "5", text: g.name + " total (" + g.n + " shift" + (g.n === 1 ? "" : "s") + (g.travel ? ", " + hrs(g.travel) + " h travel" : "") + ")" }),
         h("td", { class: "num", text: hrs(g.hours) }), h("td", { class: "num", text: g.ot ? "OT " + hrs(g.ot) + " h" : "" }),
         h("td", { class: "num", text: money(g.amt) }),
         h("td", { class: "num", text: g.miles ? hrs(g.miles) : "" }), h("td", { class: "num", text: g.miles ? money(g.mileAmt) : "" }),
@@ -1301,7 +1452,10 @@ window.SCHEDULE_CONFIG = {
   }
   function renderPay(list) {
     var groups = shiftGroups(list, "pay");
-    $("pay-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a shift or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount), plus mileage at " + money(MILEAGE_RATE) + "/mile and client expenses paid back.";
+    $("pay-sub").textContent = periodText() + ". Click a shift to change its times or caregiver. Hours × pay rate, with weekend rates only for Saturday and Sunday hours, and time and a half for hours past 12 in a shift or past 40 in the week (per-visit rates count once per visit; salaried shifts show no amount), plus mileage at " + money(MILEAGE_RATE) + "/mile and client expenses paid back. Travel (italic rows): when the next shift, for a different client, starts " + TRAVEL_GAP_MINUTES / 60 + " hours or less after the last one ends, the drive time (Google Maps) is paid at " + money(TRAVEL_RATE) + "/hr; clients aren't billed for it. Click a travel row to change or delete it." +
+      (state.travel.busy ? " Looking up drive times…" : "") +
+      (state.isAdmin && !state.travel.clients ? " To work out travel, load the WellSky client list (with addresses) using Load new export." : "") +
+      (state.travel.missing.length ? " No address for: " + state.travel.missing.join(", ") + " (travel to or from them needs a time entered)." : "");
     var table = clear($("pay-table"));
     if (!groups.length) { table.append(h("tbody", null, h("tr", null, h("td", { class: "empty", text: "No shifts." })))); return; }
     table.append.apply(table, shiftTable(groups, "pay"));
@@ -1527,6 +1681,67 @@ window.SCHEDULE_CONFIG = {
       btns.forEach(function (b) { b.disabled = false; });
     }
   }
+  // ---------- travel editor ----------
+  var travelEditing = null;
+  function openTravel(t) {
+    travelEditing = t;
+    $("tr-route").textContent = t.caregiver + ": " + t.from.client + " → " + t.to.client;
+    $("tr-info").textContent = prettyDay(t.day, true) + ", " + timeLabel(local(t.start)) + " to " + timeLabel(local(t.end)) +
+      " (" + t.gapMin + " min between shifts). Google Maps drive time: " + (t.auto == null ? "not found" : t.auto + " min") + "." +
+      (t.edit ? " Changed by " + t.edit.by + "." : "");
+    $("tr-minutes").value = t.minutes == null ? "" : String(t.minutes);
+    $("tr-reset").hidden = !t.edit;
+    $("tr-reset").textContent = t.deleted ? "Restore travel" : "Use Google Maps time";
+    $("tr-delete").hidden = t.deleted;
+    $("tr-error").hidden = true;
+    travelPayText();
+    $("travel-ed").showModal();
+    $("tr-minutes").focus(); $("tr-minutes").select();
+  }
+  function travelPayText() {
+    var m = amount($("tr-minutes").value);
+    $("tr-pay").textContent = m == null ? "" : "Pay: " + hrs(m) + " min × " + money(TRAVEL_RATE) + "/hr = " + money(Math.round(m / 60 * TRAVEL_RATE * 100) / 100);
+  }
+  async function runTravel(fn, arg) {
+    var btns = document.querySelectorAll("#travel-ed button");
+    btns.forEach(function (b) { b.disabled = true; });
+    try {
+      var list = await call(fn, arg);
+      state.travel.edits = {};
+      (list || []).forEach(function (x) { state.travel.edits[x.key] = x; });
+      $("travel-ed").close();
+      render();
+    } catch (err) {
+      var el = $("tr-error"); el.textContent = "Couldn't save: " + errText(err); el.hidden = false;
+    } finally {
+      btns.forEach(function (b) { b.disabled = false; });
+    }
+  }
+  function travelInfo(t, extra) {
+    return Object.assign({ key: t.key, caregiver: t.caregiver, from: t.from.client, to: t.to.client, date: t.day }, extra);
+  }
+  $("tr-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = travelEditing, m = amount($("tr-minutes").value);
+    if (!t) return;
+    if (m == null || !$("tr-minutes").value.trim()) { var el = $("tr-error"); el.textContent = "Enter the minutes, e.g. 15."; el.hidden = false; return; }
+    if (!t.edit && m === t.auto) return $("travel-ed").close();
+    runTravel("saveTravel", travelInfo(t, { minutes: m, deleted: false }));
+  });
+  $("tr-delete").addEventListener("click", function () {
+    var t = travelEditing;
+    if (t) runTravel("saveTravel", travelInfo(t, { minutes: t.edit && t.edit.minutes != null ? t.edit.minutes : "", deleted: true }));
+  });
+  $("tr-reset").addEventListener("click", function () {
+    var t = travelEditing;
+    if (!t) return;
+    // Restoring a deleted line keeps any minutes typed before; otherwise back to Google Maps' time.
+    if (t.deleted && t.edit && t.edit.minutes != null) runTravel("saveTravel", travelInfo(t, { minutes: t.edit.minutes, deleted: false }));
+    else runTravel("resetTravel", t.key);
+  });
+  $("tr-cancel").addEventListener("click", function () { $("travel-ed").close(); });
+  $("tr-minutes").addEventListener("input", travelPayText);
+
   // ---------- mileage and client expenses ----------
   function showExtras() {
     var s = editing, box = $("ed-extras");
@@ -1680,6 +1895,7 @@ window.SCHEDULE_CONFIG = {
     groups.forEach(function (g) {
       g.rows.forEach(function (s) {
         var x = shiftRow(s, kind), e = x.x || {};
+        if (s.travel && s.deleted) return;
         rows.push([g.name].concat(bill ? [s.payer] : [], [x.day, x.time, x.other, x.service, r2(x.hours), x.rate], bill ? [] : [r2(x.ot)],
           [m2(x.amt), r2(e.miles), e.miles ? m2(e.mileAmt) : "", e.expenses ? m2(e.expenses) : "", e.note || "", m2(x.total)]));
       });
@@ -1732,6 +1948,7 @@ window.SCHEDULE_CONFIG = {
     state.day = chooseStartDay();
     setFileInfo();
     render();
+    lookUpTravel();
   }
   // ---------- adding a schedule file (client, dates, times, caregiver; no rates) ----------
   // Such a file's shifts are added to the saved schedule rather than replacing it. Its times
@@ -1943,6 +2160,17 @@ window.SCHEDULE_CONFIG = {
     label.firstChild.textContent = "Saving…";
     try {
       var rows = await window.ScheduleFile.read(file), name = file.name, msg = "";
+      // The WellSky client list (with addresses): used for travel times only.
+      if (rows.length && (rows[0] || []).some(function (c) { return /^CLIENT_ADDRESS_LINE_1$/i.test(str(c)); })) {
+        var saved = await call("saveClients", rows);
+        state.travel.clients = saved.count;
+        state.travel.missing = [];
+        Object.keys(state.travel.times).forEach(function (k) { if (state.travel.times[k] == null) delete state.travel.times[k]; });
+        showNotice("Saved addresses for " + saved.count + " clients (in the Clients tab). Looking up drive times between clients for travel pay…");
+        render();
+        lookUpTravel();
+        return;
+      }
       if (scheduleHead(rows) >= 0 && headIndex(rows) < 0) {
         if (!state.rows) throw new Error("Load the WellSky export first, then add this file's shifts to it.");
         var conv = convertSchedule(rows, state.rows);
@@ -1977,6 +2205,7 @@ window.SCHEDULE_CONFIG = {
       setEdits(d && d.edits);
       setClocks(d && d.clocks);
       setExtras(d && d.extras);
+      setTravel(d && d.travel);
       if (d && d.rows && d.rows.length > 1) {
         useRows(d.rows, d.fileName);
         setSavedInfo(d.savedAt);

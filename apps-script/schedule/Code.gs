@@ -16,6 +16,7 @@
  * caregiver and original clock-in time, so they stay in place when a newer export is loaded.
  * Anyone with access can also clock a caregiver in and out of a shift; those times go in the
  * "Clock" tab (with who clicked). Shifts for ON_CALL_CLIENTS pay ON_CALL_PAY_RATE per hour.
+ * Caregiver notes per shift go in the "Notes" tab.
  * Miles and client expenses per shift go in the "Mileage" tab: both are billed to the client
  * and paid to the caregiver (miles at MILEAGE_RATE).
  * Nothing leaves your Google Workspace.
@@ -60,6 +61,8 @@ const LATE_MINUTES = 10;
 const SHIFTS_TAB = "Shifts";
 const CLOCK_TAB = "Clock";
 const EXTRAS_TAB = "Mileage";
+const NOTES_TAB = "Notes";
+const NOTES_HEADERS = ["Key", "Client", "Caregiver", "Scheduled start", "Caregiver notes", "Written by", "Written at"];
 const CLIENTS_TAB = "Clients";
 const CLIENT_HEADERS = ["Client ID", "First name", "Last name", "Address", "Address line 2", "City", "State", "Zip"];
 const TRAVEL_TIMES_TAB = "Travel times";
@@ -106,7 +109,7 @@ function getSchedule() {
   const isAdmin = isAdmin_();
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHIFTS_TAB);
   const settings = settings_(isAdmin);
-  if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, settings: settings, rows: null, edits: [], clocks: [], extras: [] };
+  if (!sh || sh.getLastRow() < 2) return { isAdmin: isAdmin, settings: settings, rows: null, edits: [], clocks: [], extras: [], notes: [] };
   const travel = isAdmin ? { times: readTravelTimes_(), edits: readTravel_(), clients: readClients_().length } : null;
   const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   const values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
@@ -126,7 +129,7 @@ function getSchedule() {
   }
   const props = PropertiesService.getScriptProperties();
   return { isAdmin: isAdmin, settings: settings, fileName: props.getProperty("fileName") || SHIFTS_TAB + " tab",
-    savedAt: props.getProperty("savedAt") || "", rows: rows, edits: readEdits_(), clocks: readClocks_(), extras: readExtras_(), travel: travel };
+    savedAt: props.getProperty("savedAt") || "", rows: rows, edits: readEdits_(), clocks: readClocks_(), extras: readExtras_(), notes: readNotes_(), travel: travel };
 }
 
 /** Rates go only to admins; everyone gets the on-call client names and the late limit. */
@@ -207,6 +210,10 @@ function saveEdit(e) {
   const row = [e.key, String(e.client || "").slice(0, 120), String(e.origCaregiver || "").slice(0, 120),
     iso(e.origStart), iso(e.origEnd), caregiver, iso(start), iso(end), currentEmail_(), new Date().toISOString(), first, last, deleted ? "Yes" : "",
     added ? cFirst : "", added ? cLast : "", added ? service : ""];
+  // A new shift's notes are saved with it (it only gets its key here).
+  if (added && typeof e.note === "string" && e.note.trim()) {
+    saveNote({ key: e.key, client: [cFirst, cLast].filter(String).join(" "), caregiver: caregiver, start: start }, e.note);
+  }
   withEdits_(function (sh, keys) {
     const i = keys.indexOf(e.key);
     const range = i >= 0 ? sh.getRange(i + 2, 1, 1, EDIT_HEADERS.length) : sh.getRange(sh.getLastRow() + 1, 1, 1, EDIT_HEADERS.length);
@@ -316,6 +323,54 @@ function saveExtras(info, miles, expenses, note) {
   }
   return readExtras_();
 }
+/**
+ * Saves the caregiver notes for one shift: { key, client, caregiver, start } and the text (empty
+ * takes them off). Returns all notes.
+ */
+function saveNote(info, text) {
+  requireAllowed_();
+  if (!info || typeof info.key !== "string" || !info.key || info.key.length > 300) throw new Error("Missing shift.");
+  const note = String(text || "").trim().slice(0, 5000);
+  const iso = function (ms) { return ms == null || ms === "" || !isFinite(Number(ms)) ? "" : new Date(Number(ms)).toISOString(); };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(NOTES_TAB);
+    if (!sh) { sh = ss.insertSheet(NOTES_TAB); sh.setFrozenRows(1); }
+    sh.getRange(1, 1, 1, NOTES_HEADERS.length).setValues([NOTES_HEADERS]).setFontWeight("bold");
+    const n = sh.getLastRow() - 1;
+    const keys = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    const i = keys.indexOf(info.key);
+    if (!note) {
+      if (i >= 0) sh.deleteRow(i + 2);
+    } else {
+      const row = [info.key, String(info.client || "").slice(0, 120), String(info.caregiver || "").slice(0, 120), iso(info.start),
+        note, currentEmail_(), new Date().toISOString()];
+      const range = i >= 0 ? sh.getRange(i + 2, 1, 1, NOTES_HEADERS.length) : sh.getRange(sh.getLastRow() + 1, 1, 1, NOTES_HEADERS.length);
+      range.setNumberFormat("@").setValues([row]);
+      range.offset(0, 4, 1, 1).setWrap(true);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return readNotes_();
+}
+/** All caregiver notes (after adding a shift with notes). */
+function getNotes() {
+  requireAllowed_();
+  return readNotes_();
+}
+function readNotes_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(NOTES_TAB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, NOTES_HEADERS.length).getValues()
+    .filter(function (r) { return r[0] && String(r[4]).trim(); })
+    .map(function (r) {
+      return { key: String(r[0]), note: String(r[4]), by: String(r[5]), at: r[6] instanceof Date ? r[6].toISOString() : String(r[6]) };
+    });
+}
+
 function readExtras_() {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(EXTRAS_TAB);
   if (!sh || sh.getLastRow() < 2) return [];

@@ -208,6 +208,11 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
 .ed label { display: block; font-weight: 600; font-size: .875rem; margin: 12px 0 0; }
 .ed input { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 44px; }
 .ed .error { margin: 12px 0 0; }
+.ed textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; min-height: 72px; }
+#ed-notes-who { margin: 4px 0 0; }
+.sh-notes { font-size: .72rem; font-style: italic; color: var(--muted); margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.day-col .sh-notes { grid-column: 2 / 4; }
+.grid td.notes-cell { font-size: .8rem; color: var(--muted); font-style: italic; max-width: 260px; }
 .ed-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 #ed-preview { margin: 6px 0 0; min-height: 1.2em; }
 #ed-preview.bad { color: var(--accent); }
@@ -375,6 +380,8 @@ dialog::backdrop { background: rgba(15, 20, 26, .5); }
       </div>
       <datalist id="first-list"></datalist>
       <datalist id="last-list"></datalist>
+      <label>Caregiver notes<textarea id="ed-notes" rows="3" placeholder="How the shift went, anything the office should know"></textarea></label>
+      <p class="small muted" id="ed-notes-who"></p>
       <p class="small warn-text" id="ed-note"></p>
       <p class="small muted" id="ed-who"></p>
       <p class="error" id="ed-error" role="alert" hidden></p>
@@ -606,7 +613,7 @@ window.SCHEDULE_CONFIG = {
 
   // isAdmin: set by the Google Sheet script. Only admins see pay, billing and amounts (for
   // everyone else the script leaves those columns out of the data altogether).
-  var state = { shifts: [], rows: null, edits: {}, clocks: {}, extras: {}, travel: { times: {}, edits: {}, clients: 0, missing: [], busy: false }, fileName: "", view: "week", day: null, search: "", showInternal: true, showDeleted: false, isAdmin: false };
+  var state = { shifts: [], rows: null, edits: {}, clocks: {}, extras: {}, notes: {}, travel: { times: {}, edits: {}, clients: 0, missing: [], busy: false }, fileName: "", view: "week", day: null, search: "", showInternal: true, showDeleted: false, isAdmin: false };
   function setEdits(list) {
     state.edits = {};
     (list || []).forEach(function (e) { if (e && e.key) state.edits[e.key] = e; });
@@ -615,6 +622,11 @@ window.SCHEDULE_CONFIG = {
     state.clocks = {};
     (list || []).forEach(function (c) { if (c && c.key) state.clocks[c.key] = c; });
   }
+  function setNotes(list) {
+    state.notes = {};
+    (list || []).forEach(function (x) { if (x && x.key) state.notes[x.key] = x; });
+  }
+  function noteFor(s) { var n = state.notes[s.key]; return n && n.note ? n.note : ""; }
   function setExtras(list) {
     state.extras = {};
     (list || []).forEach(function (x) { if (x && x.key) state.extras[x.key] = x; });
@@ -1216,6 +1228,7 @@ window.SCHEDULE_CONFIG = {
       h("div", { class: "sh-meta" },
         h("span", { text: serviceName(s) + (s.hours != null ? " · " + hrs(s.hours) + " h" : "") })),
       cs && h("div", { class: "sh-clock " + cs.cls, text: cs.text }),
+      noteFor(s) && h("div", { class: "sh-notes", title: noteFor(s), text: "Notes: " + noteFor(s) }),
       extrasFor(s) && h("div", { class: "sh-extra", title: extrasFor(s).note || null, text: extrasText(extrasFor(s)) }),
       state.isAdmin && h("div", { class: "sh-rates" },
         h("span", { class: "pay", title: "Caregiver pay rate" + (s.payAdjusted ? ADJ_NOTE : ""), text: "Pay " + (rateLabel(s.payType, s.payRate) || "—") + (s.payAdjusted ? " *" : "") }),
@@ -1237,8 +1250,8 @@ window.SCHEDULE_CONFIG = {
     card.append(timeline(list));
     var t = totals(list);
     var A = state.isAdmin;
-    var heads = ["Time", "Client", "Caregiver", "Clock in / out", "Miles / expenses", "Service"].concat(A ? ["Payer"] : [], ["Hours"], A ? ["Pay rate", "Pay", "Bill rate", "Bill"] : []);
-    var numFrom = A ? 7 : 6;
+    var heads = ["Time", "Client", "Caregiver", "Clock in / out", "Miles / expenses", "Notes", "Service"].concat(A ? ["Payer"] : [], ["Hours"], A ? ["Pay rate", "Pay", "Bill rate", "Bill"] : []);
+    var numFrom = A ? 8 : 7;
     var table = h("table", { class: "grid" },
       h("thead", null, h("tr", null, heads.map(function (c, i) {
         return h("th", { class: i >= numFrom ? "num" : null, text: c });
@@ -1256,6 +1269,7 @@ window.SCHEDULE_CONFIG = {
           h("td", { text: s.caregiver }),
           h("td", { class: cs ? "nowrap clock-" + cs.cls : null, text: cs ? cs.text : "" }),
           h("td", { class: "nowrap", text: extrasText(extrasFor(s)) }),
+          h("td", { class: "notes-cell", text: noteFor(s) }),
           h("td", { text: serviceName(s) }),
           A && h("td", { text: s.payer }),
           h("td", { class: "num", text: hrs(s.hours) }),
@@ -1586,6 +1600,9 @@ window.SCHEDULE_CONFIG = {
     }
     showClock();
     showExtras();
+    var nt = s && state.notes[s.key];
+    $("ed-notes").value = nt ? nt.note : "";
+    $("ed-notes-who").textContent = nt && nt.by ? "Notes by " + nt.by + (nt.at ? " on " + new Date(nt.at).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" }) : "") + "." : "";
     $("ed-original").textContent = !adding && !s.added ? "WellSky: " + fullRange(s.origStart, s.origEnd) + ", " + s.origCaregiver : "";
     var e = s && s.edit;
     $("ed-who").textContent = e ? (s.deleted ? "Deleted" : s.added ? "Added" : "Changed") + " by " + e.by +
@@ -1824,18 +1841,26 @@ window.SCHEDULE_CONFIG = {
     var first = $("ed-first").value.trim(), last = $("ed-last").value.trim();
     if (!first && !last) return edError("Enter the caregiver's name.");
     var cg = [first, last].filter(Boolean).join(" ");
+    // Notes are saved with the same Save button (before any change to the shift itself).
+    var noteText = $("ed-notes").value.trim();
+    var notePart = s && noteText !== noteFor(s) ? { info: { key: s.key, client: s.client, caregiver: cg, start: start }, text: noteText } : null;
     if (!s || s.added) {
       var cFirst = $("ed-cfirst").value.trim(), cLast = $("ed-clast").value.trim();
       if (!cFirst && !cLast) return edError("Enter the client's name.");
       var svc = usualService([cFirst, cLast].filter(Boolean).join(" ")) || (s && s.service) || "";
       return runEdit("saveEdit", { key: s ? s.key : "", added: true, clientFirst: cFirst, clientLast: cLast, service: svc,
-        client: [cFirst, cLast].filter(Boolean).join(" "), first: first, last: last, caregiver: cg, start: start, end: end });
+        client: [cFirst, cLast].filter(Boolean).join(" "), first: first, last: last, caregiver: cg, start: start, end: end,
+        note: s ? undefined : noteText }, notePart);
+    }
+    // Nothing changed about the shift itself: only the notes (if they changed) are saved.
+    if (start === s.fullStart && end === s.fullEnd && cg.toLowerCase() === s.caregiver.toLowerCase()) {
+      return notePart ? runEdit(null, null, notePart) : $("editor").close();
     }
     if (start === s.origStart && end === s.origEnd && cg.toLowerCase() === s.origCaregiver.toLowerCase()) {
-      return s.edit ? revertEditor() : $("editor").close();
+      return s.edit ? runEdit("deleteEdit", s.key, notePart) : $("editor").close();
     }
     await runEdit("saveEdit", { key: s.key, client: s.client, origCaregiver: s.origCaregiver, origStart: s.origStart,
-      origEnd: s.origEnd, first: first, last: last, caregiver: cg, start: start, end: end });
+      origEnd: s.origEnd, first: first, last: last, caregiver: cg, start: start, end: end }, notePart);
   }
   async function revertEditor() {
     if (editing) await runEdit("deleteEdit", editing.key);
@@ -1850,11 +1875,16 @@ window.SCHEDULE_CONFIG = {
       origStart: s.origStart, origEnd: s.origEnd, first: s.origFirst, last: s.origLast, caregiver: s.origCaregiver,
       start: s.origStart, end: s.origEnd });
   }
-  async function runEdit(fn, arg) {
+  // notePart: { info, text } to save the shift's notes first, or null.
+  async function runEdit(fn, arg, notePart) {
     var btns = document.querySelectorAll("#editor button");
     btns.forEach(function (b) { b.disabled = true; });
     try {
-      setEdits(await call(fn, arg));
+      // A new shift's notes are saved by saveEdit (it gets its key there); then fetch them.
+      var newWithNote = fn === "saveEdit" && arg && arg.added && !arg.key && !!arg.note;
+      if (notePart) setNotes(await call("saveNote", notePart.info, notePart.text));
+      if (fn) setEdits(await call(fn, arg));
+      if (newWithNote) setNotes(await call("getNotes"));
       $("editor").close();
       rebuild();
     } catch (err) {
@@ -2212,6 +2242,7 @@ window.SCHEDULE_CONFIG = {
       setEdits(d && d.edits);
       setClocks(d && d.clocks);
       setExtras(d && d.extras);
+      setNotes(d && d.notes);
       setTravel(d && d.travel);
       if (d && d.rows && d.rows.length > 1) {
         useRows(d.rows, d.fileName);

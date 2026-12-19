@@ -306,6 +306,10 @@ Files: `apps-script/schedule/Code.gs` and `apps-script/schedule/Index.html`.
   for the 12-hour rule don't count toward the 40. Overtime is the last hours worked. Shifts show
   **OT 2 h**, the pay amount includes it, and **Pay by caregiver** lists it on its own
   "– overtime" line at 1.5× the rate.
+- **Caregiver notes:** each shift's box has a **Caregiver notes** field, saved with the
+  regular **Save** button (notes alone don't mark the shift as Edited). They go in the sheet's
+  **Notes** tab with who wrote them and when, show on the shift in the schedule, and in the day
+  view's **Notes** column.
 - **Mileage and client expenses:** click a shift to enter **Miles**, **Client expenses ($)**
   and a note, then **Save mileage & expenses** (anyone with access can). They go in the
   sheet's **Mileage** tab with who entered them. Miles are billed to the client and paid to

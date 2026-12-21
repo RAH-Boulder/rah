@@ -12,7 +12,7 @@ Static websites published with GitHub Pages from the **main** branch, `docs/` fo
 | Annual Caregiver Training (video, quiz, signed form) | `docs/carer-training/` | `docs/carer-training/HANDOFF.md` |
 | Caregiver Compliance | `docs/caregivers/` | `docs/caregivers/HANDOFF.md` |
 | Referral Partners | `docs/partners/` | `docs/partners/README.md` |
-| Supervisory Visits (Apps Script web app) | `apps-script/visits/` (`docs/visits/` is only a "moved" notice) | `apps-script/visits/NOTES-FOR-CLAUDE.md` |
+| Supervisory Visits (Apps Script web app) | **Moved to the private repository RAH-Boulder/supervisory-visits.** `docs/visits/` here is only a "moved" notice | That repository's `CLAUDE.md` |
 | Prospect Follow-ups (Apps Script only) | `apps-script/prospects/` | `apps-script/prospects/NOTES-FOR-CLAUDE.md` |
 
 Google Apps Scripts that pages talk to are in `apps-script/`, with setup steps in

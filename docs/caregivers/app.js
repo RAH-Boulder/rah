@@ -5,10 +5,11 @@
   "use strict";
 
   const CONFIG = Object.assign({ expiringDays: 10, trainingDays: 30, trainingMonths: 11, sheetUrl: "", message: "" }, window.CAREGIVERS_CONFIG || {});
-  const VERSION = 13; // also bump the ?v= numbers in index.html
+  const VERSION = 14; // also bump the ?v= numbers in index.html
   const NEEDS_SCRIPT = 3; // SCRIPT_VERSION in apps-script/CaregiversSheet.gs this page needs
   const STORE_KEY = "rah-caregivers-v1";
   const FIELDS = ["first", "last", "email", "hireDate", "licenseExp", "insuranceExp", "trainingDue", "lastTraining", "notes"];
+  const FORM_FIELDS = FIELDS.filter(f => f !== "notes"); // notes stay in the sheet but are not shown on the page
 
   // ---------- Storage ----------
   function loadState() {
@@ -310,7 +311,7 @@
     $("#ed-title").textContent = c ? fullName(c) : "Add caregiver";
     $("#ed-delete").hidden = !c;
     $("#ed-inactive").hidden = !c || !!c.inactive;
-    FIELDS.forEach(f => { edForm.elements[f].value = c ? (c[f] || "") : ""; });
+    FORM_FIELDS.forEach(f => { edForm.elements[f].value = c ? (c[f] || "") : ""; });
     $("#ed-training-fields").hidden = !c;
     edForm.elements.hireDate.required = !c;
     $("#ed-inactive-wrap").hidden = !c; // new caregivers: worked out from the hire date
@@ -346,7 +347,7 @@
   edForm.addEventListener("submit", e => {
     e.preventDefault();
     const v = {};
-    FIELDS.forEach(f => { v[f] = edForm.elements[f].value.trim(); });
+    FORM_FIELDS.forEach(f => { v[f] = edForm.elements[f].value.trim(); });
     if (!v.first || !v.last) return;
     if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) { toast("That email address doesn't look right."); edForm.elements.email.focus(); return; }
     if (!editingId) { v.trainingDue = nextTraining(v.hireDate); v.lastTraining = ""; }

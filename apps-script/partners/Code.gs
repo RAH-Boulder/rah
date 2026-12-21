@@ -6,11 +6,13 @@
  * Every change is also written to the "Audit log" tab.
  *
  * Who can open it:
- *   - Deploy as a web app with Execute as: Me, and Who has access: Only myself.
- *     Google then only lets the script's owner open the page.
- *   - The page also checks the signed-in account itself. It must be the account in the
- *     script property ALLOWED_EMAIL (Project Settings > Script properties), or, if that
- *     isn't set, the account that owns this script.
+ *   - Deploy as a web app with Execute as: Me, and Who has access: Anyone within
+ *     [your organization]. Google then makes people sign in with a work account.
+ *   - The page also checks the signed-in account itself. Its email must end in
+ *     @<the domain in the script property ALLOWED_DOMAIN> (Project Settings > Script
+ *     properties), or, if that isn't set, the domain of the account that owns this script.
+ *     A personal account (like gmail.com) is never treated as a company domain: then only
+ *     the owner gets in.
  *
  * Setup: see apps-script/README.md ("Referral partners page").
  *
@@ -76,14 +78,25 @@ function doGet() {
     .addMetaTag("viewport", "width=device-width, initial-scale=1, viewport-fit=cover");
 }
 
+const PERSONAL_DOMAINS = ["gmail.com", "googlemail.com"];
+
 function isAllowed_(email) {
   email = String(email || "").trim().toLowerCase();
-  const prop = PropertiesService.getScriptProperties().getProperty("ALLOWED_EMAIL");
-  const allowed = String(prop || Session.getEffectiveUser().getEmail() || "").trim().toLowerCase();
-  return !!email && !!allowed && email === allowed;
+  if (!/^[^@\s]+@[^@\s]+$/.test(email)) return false;
+  const owner = String(Session.getEffectiveUser().getEmail() || "").trim().toLowerCase();
+  if (email === owner) return true;
+  const prop = PropertiesService.getScriptProperties().getProperty("ALLOWED_DOMAIN");
+  const domain = String(prop || owner.split("@")[1] || "").trim().toLowerCase().replace(/^@/, "");
+  if (!domain || PERSONAL_DOMAINS.indexOf(domain) >= 0) return false;
+  return email.split("@")[1] === domain;
 }
 
-function requireOwner_() {
+function isOwner_() {
+  const email = String(Session.getActiveUser().getEmail() || "").trim().toLowerCase();
+  return !!email && email === String(Session.getEffectiveUser().getEmail() || "").trim().toLowerCase();
+}
+
+function requireStaff_() {
   const email = Session.getActiveUser().getEmail();
   if (!isAllowed_(email)) throw new Error("You don't have access to the referral partners page.");
   return email;
@@ -97,7 +110,7 @@ function noAccess_(email) {
     '.c{max-width:520px;margin:48px auto;background:#fff;border:1px solid #e3ddd3;border-radius:14px;padding:16px 20px}' +
     'h1{font-size:1.25rem;margin:0 0 .5rem}</style></head><body><div class="c">' +
     "<h1>You don't have access</h1><p>" + who + "</p>" +
-    "<p>This page only opens for the owner's work Google account. Sign out of other Google accounts, " +
+    "<p>This page only opens for Right at Home Boulder work Google accounts. Sign out of other Google accounts, " +
     "or open the link in a private window and sign in with the work account.</p></div></body></html>";
   return HtmlService.createHtmlOutput(html).setTitle("No access");
 }
@@ -106,7 +119,7 @@ function noAccess_(email) {
 
 /** Everything the page shows: partners (not removed) and visits (not deleted). */
 function loadAll() {
-  requireOwner_();
+  requireStaff_();
   return withLock_(function (ss) {
     const pSheet = tab_(ss, PARTNERS);
     seedIfEmpty_(pSheet);
@@ -115,13 +128,13 @@ function loadAll() {
     const visits = readAll_(ss, tab_(ss, VISITS), VISITS).filter(function (v) { return v.id && !v.deleted && v.when; });
     partners.forEach(function (p) { delete p.removed; });
     visits.forEach(function (v) { delete v.deleted; });
-    return { partners: partners, visits: visits, startPlaces: START_PLACES, sheetUrl: ss.getUrl() };
+    return { partners: partners, visits: visits, startPlaces: START_PLACES, sheetUrl: isOwner_() ? ss.getUrl() : "" };
   });
 }
 
 /** Adds a visit (no id) or changes one (with id). Returns the saved visit. */
 function saveVisit(v) {
-  requireOwner_();
+  requireStaff_();
   v = v || {};
   const when = String(v.when || "");
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(when)) throw new Error("Pick a date and time for the visit.");
@@ -152,7 +165,7 @@ function saveVisit(v) {
 }
 
 function deleteVisit(id) {
-  requireOwner_();
+  requireStaff_();
   id = String(id || "");
   if (!ID_RE.test(id)) throw new Error("That visit wasn't found.");
   return withLock_(function (ss) {
@@ -168,7 +181,7 @@ function deleteVisit(id) {
 
 /** Adds a partner (no id) or changes one. Returns the saved partner, with its map position if found. */
 function savePartner(p) {
-  requireOwner_();
+  requireStaff_();
   p = p || {};
   const data = { name: text_(p.name, 200), address: text_(p.address, 200), city: text_(p.city, 100),
     state: text_(p.state, 20).toUpperCase() || "CO", zip: text_(p.zip, 20) };
@@ -199,7 +212,7 @@ function savePartner(p) {
 }
 
 function savePartnerNotes(id, notes) {
-  requireOwner_();
+  requireStaff_();
   id = String(id || "");
   if (!ID_RE.test(id)) throw new Error("That partner wasn't found.");
   return withLock_(function (ss) {
@@ -215,7 +228,7 @@ function savePartnerNotes(id, notes) {
 }
 
 function removePartner(id) {
-  requireOwner_();
+  requireStaff_();
   id = String(id || "");
   if (!ID_RE.test(id)) throw new Error("That partner wasn't found.");
   return withLock_(function (ss) {
@@ -231,7 +244,7 @@ function removePartner(id) {
 
 /** Finds map positions for partners that don't have one yet, and saves them in the sheet. */
 function locate(ids) {
-  requireOwner_();
+  requireStaff_();
   ids = (Array.isArray(ids) ? ids : []).map(String).filter(function (id) { return ID_RE.test(id); }).slice(0, 30);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = tab_(ss, PARTNERS);
@@ -252,7 +265,7 @@ function locate(ids) {
 
 /** Map position of a typed start address, or null. */
 function geocodeAddress(text) {
-  requireOwner_();
+  requireStaff_();
   text = text_(text, 200);
   if (!text) return null;
   return census_(text) || nominatim_({ q: text });
@@ -260,7 +273,7 @@ function geocodeAddress(text) {
 
 /** Driving times (seconds) and distances (km) between points [[lat, lng], ...], or null. */
 function driveTimes(points) {
-  requireOwner_();
+  requireStaff_();
   if (!Array.isArray(points) || points.length < 2 || points.length > 40) return null;
   const coords = [];
   for (let i = 0; i < points.length; i++) {

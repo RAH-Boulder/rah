@@ -41,7 +41,7 @@ to keep the same URL.
 # Referral partners page (Google-hosted)
 
 The Referral Partners page runs inside Google, from the partners Google Sheet's own script
-(`apps-script/partners/`: `Code.gs` and `Index.html`). Only one Google account can open it.
+(`apps-script/partners/`: `Code.gs` and `Index.html`). Only company Google accounts can open it.
 Visits and notes are saved straight into the sheet; nothing is kept on the phone or computer.
 The old public page at `docs/partners/` now only says the page has moved, and erases any
 copy the old version saved in the browser.
@@ -54,31 +54,35 @@ The sheet has three tabs (created or extended by the script):
 
 ## Who can open it
 
-- The deployment is **Execute as: Me** and **Who has access: Only myself**, so Google only
-  lets the script's owner in.
-- The script also checks the signed-in account. It must match the script property
-  `ALLOWED_EMAIL` (or, if that isn't set, the script's owner). Anyone else sees
-  "You don't have access" with the account they're signed in as.
-- The sheet itself stays private: **Share → General access → Restricted**.
-- The sheet must be owned by (or a copy made by) the account that should open the page,
-  because the script runs as the sheet's owner.
+- The deployment is **Execute as: Me** and **Who has access: Anyone within [the
+  organization]**, so Google makes people sign in with a company account.
+- The script also checks the signed-in account. Its email must end in the domain in the
+  script property `ALLOWED_DOMAIN` (or, if that isn't set, the owner's domain). A personal
+  domain like gmail.com is never accepted as a company domain; then only the owner gets in.
+  Anyone else sees "You don't have access" with the account they're signed in as.
+- Everyone at the company can see and change all partners, visits and notes on the page.
+  The **Audit log** records who did what.
+- The sheet itself stays private (**Share → General access → Restricted**). Staff use the
+  page, not the sheet; the "Open the Google Sheet" button only shows for the owner.
+- The sheet must be owned by a company (Workspace) account, because the script runs as the
+  sheet's owner.
 
 ## Set it up (once, about 10 minutes)
 
-1. Open the partners Google Sheet while signed in as the account that should use the page.
+1. Open the partners Google Sheet while signed in as its owner (the company account).
 2. Click **Extensions → Apps Script**.
 3. In `Code.gs`: delete everything, paste in all of `apps-script/partners/Code.gs`, and save.
 4. Click **+** next to Files → **HTML**, name it `Index` (Google adds `.html`), delete what's
    in it, paste in all of `apps-script/partners/Index.html`, and save.
 5. Click the gear (**Project Settings**) → **Script properties**. Delete `PASSCODE` if it's
-   there. Add `ALLOWED_EMAIL` with the work email address as the value. Save.
+   there. Add `ALLOWED_DOMAIN` with the company's email domain as the value. Save.
 6. Click **Deploy → New deployment**. Gear next to "Select type" → **Web app**. Set
-   **Execute as: Me** and **Who has access: Only myself**. Click **Deploy**, then
+   **Execute as: Me** and **Who has access: Anyone within [the organization]**. Click **Deploy**, then
    **Authorize access** and allow it (it asks to use the sheet, to see your email address,
    and to connect to outside services for map positions and driving times). If Google warns
    the app isn't verified, click **Advanced → Go to … (unsafe)**; it's your own script.
 7. Copy the **Web app URL** (ends in `/exec`), open it, and bookmark it (on a phone:
-   Share → Add to Home Screen).
+   Share → Add to Home Screen). Share the link with staff who should use it.
 8. Turn off the old passcode sync: **Deploy → Manage deployments**, select the older
    deployment that's set to **Anyone**, and click **Archive**.
 
@@ -107,7 +111,7 @@ fills in **Updated** (and an ID for new rows). Dates are `2026-11-08` and times 
   one Google account. Open the link in a private/incognito window, or a browser profile
   signed in only to the work account.
 - **"You don't have access"**: the page shows which account you're signed in as. Sign in
-  with the account in `ALLOWED_EMAIL`.
+  with a company account.
 - The page needs an internet connection to save. If a save fails, the window stays open and
   says so; try again when you have signal.
 

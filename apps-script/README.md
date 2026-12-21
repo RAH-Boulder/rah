@@ -206,69 +206,10 @@ same URL.
 
 ---
 
-# Supervisory visits (Google-hosted)
+# Supervisory visits
 
-The Supervisory Visits page runs **inside your Google Workspace** as an Apps Script web app
-attached to the "Supervisory Visits" Google Sheet. Files: `apps-script/visits/Code.gs` and
-`apps-script/visits/Index.html`. (The old page in `docs/visits` now only says it has moved and
-erases the copy the old version kept in browsers.)
-
-- Staff sign in with **their own work Google account**; there is no shared passcode.
-- Only the sheet's owner and people listed in the **Staff** tab can open it. Anyone else in
-  your organization sees "You don't have access", and people outside it can't open it at all.
-- Every view and change is written to the **Audit log** tab: time, who, what, which client,
-  and the before → after values.
-- **Completion checklist:** **Mark completed** only goes through once all four items are ticked
-  (WellSky task, care plan in WellSky, document in the client folder, document in all caregiver folders);
-  the script checks this too and the Audit log records it.
-- **Management review:** **Mark completed** moves a visit to **Awaiting review** (and off the
-  Visits due list). A manager (the sheet's owner, or anyone with `Manager` in the Staff tab's
-  **Role** column) then **Approves** it, which makes it the last visit and sets the next due
-  date, or **Sends it back** with a note, which puts the client back on the due list as not
-  done. Only managers can approve, or change a last visit date directly; the script enforces
-  this, not just the page.
-- **Approved by mistake?** A manager opens the client and clicks **Send back to review** (or
-  **Undo** right after approving). The visit goes back to Awaiting review and the last visit and
-  next due dates go back to what they were before (kept in the Previous last visit / Previous
-  next due columns).
-- The client list is read live from the **Clients** tab and saved there straight away. Nothing
-  about clients is stored on staff computers. If two people change the same client at once,
-  the second is told and shown the latest details instead of overwriting.
-- Everything stays in Google Workspace (covered by your BAA); GitHub is not involved.
-
-Tabs: **Clients** (First name · Last name · Last visit · Next due · Scheduled visit · Notes ·
-On hold · Hold reason · Hold since · Ended · Ended on · Visit awaiting review · Completed by ·
-Completed on · Reviewed by · Reviewed on · Review note · Previous last visit · Previous next due · Inactive · Deleted · Client ID ·
-Updated), **Staff** (Email · Name · Role · Notes) and **Audit log** (Time · User · Action ·
-Client · Client ID · Details). Missing columns are added at the end by themselves.
-
-## Set it up
-
-1. Open the Supervisory Visits sheet → **Extensions → Apps Script**.
-2. In **Code.gs**, replace everything with `apps-script/visits/Code.gs`. Save.
-3. Click **+** next to Files → **HTML**, name it `Index` (exactly), replace everything with
-   `apps-script/visits/Index.html`. Save.
-4. **Deploy → New deployment** → **Web app**. **Execute as: Me**. **Who has access: Anyone
-   within [your organization]**. Deploy, authorize, and copy the **Web app URL**.
-5. Open the URL yourself once: the **Staff** tab is created. Add each staff member's work
-   email in the **Email** column.
-6. **Deploy → Manage deployments**: archive the old web app deployment (the one the GitHub
-   page used), and remove the `PASSCODE` script property (Project Settings).
-7. Give staff the new URL (bookmark it). It only works for signed-in staff on the list.
-
-To remove someone's access, delete their row in the Staff tab; it takes effect immediately.
-
-## Editing in the sheet
-
-Keep the sheet itself shared only with yourself (and a backup admin); staff use the page.
-You can edit cells in the Clients tab: **Updated** is filled in for you, and a new **Last
-visit** fills in **Next due**. To delete a client, put `Yes` in **Deleted**. Edits made
-directly in the sheet are in the sheet's version history, not the Audit log.
-
-## If you change the script later
-
-**Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy** keeps the
-same URL.
+The Supervisory Visits tracker (an Apps Script web app) has moved to the private repository
+**RAH-Boulder/supervisory-visits**, with its setup steps and notes.
 
 ---
 

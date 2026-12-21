@@ -1,5 +1,6 @@
 :root {
   --bg: #f6f3ee;
+  --page: #e3f0fb;
   --card: #ffffff;
   --ink: #1f2a37;
   --muted: #5b6573;
@@ -15,6 +16,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #15191f;
+    --page: #15191f;
     --card: #1e242c;
     --ink: #e8ecf1;
     --muted: #a3adba;
@@ -31,7 +33,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--page);
   color: var(--ink);
   font: 16px/1.55 Inter, system-ui, sans-serif;
 }

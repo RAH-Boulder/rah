@@ -12,7 +12,6 @@ Static websites published with GitHub Pages from the **main** branch, `docs/` fo
 | Annual Caregiver Training (video, quiz, signed form) | `docs/carer-training/` | `docs/carer-training/HANDOFF.md` |
 | Caregiver Compliance | `docs/caregivers/` | `docs/caregivers/HANDOFF.md` |
 | Referral Partners | `docs/partners/` | `docs/partners/README.md` |
-| Shift Schedule | `docs/schedule/` | `docs/schedule/README.md` |
 | Supervisory Visits (moved to Apps Script) | `docs/visits/`, `apps-script/visits/` | `apps-script/README.md` |
 | Prospect Follow-ups (Apps Script only) | `apps-script/prospects/` | `apps-script/prospects/NOTES-FOR-CLAUDE.md` |
 

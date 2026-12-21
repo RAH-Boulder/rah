@@ -38,75 +38,82 @@ to keep the same URL.
 
 ---
 
-# Referral partners sheet
+# Referral partners page (Google-hosted)
 
-`PartnersSheet.gs` syncs the Referral Partners site (`docs/partners`) with a Google Sheet.
-Every phone or computer you connect sends its visits and partner notes to the sheet and gets
-everyone else's back. The sheet gets two tabs (created on the first sync):
+The Referral Partners page runs inside Google, from the partners Google Sheet's own script
+(`apps-script/partners/`: `Code.gs` and `Index.html`). Only company Google accounts can open it.
+Visits and notes are saved straight into the sheet; nothing is kept on the phone or computer.
+The old public page at `docs/partners/` now only says the page has moved, and erases any
+copy the old version saved in the browser.
+
+The sheet has three tabs (created or extended by the script):
 
 - **Visits** — Date · Time · Partner · City · Type · Saw · Notes · Follow-up date · Follow-up · Follow-up done · Deleted · Visit ID · Partner ID · Created · Updated
-- **Partners** — Name · Address · City · State · Zip · Notes · Removed · Partner ID · Updated
+- **Partners** — Name · Address · City · State · Zip · Notes · Removed · Partner ID · Updated · Lat · Lng · Approx
+- **Audit log** — Time · User · Action · Partner · Details (one row each time the page is opened and for every change)
 
-## Set it up (once, about 5 minutes)
+## Who can open it
 
-1. Open the Google Sheet for referral partner visits. Keep it private: **Share → General
-   access → Restricted**, and add teammates by email. The site doesn't need link sharing.
+- The deployment is **Execute as: Me** and **Who has access: Anyone within [the
+  organization]**, so Google makes people sign in with a company account.
+- The script also checks the signed-in account. Its email must end in the domain in the
+  script property `ALLOWED_DOMAIN` (or, if that isn't set, the owner's domain). A personal
+  domain like gmail.com is never accepted as a company domain; then only the owner gets in.
+  Anyone else sees "You don't have access" with the account they're signed in as.
+- Everyone at the company can see and change all partners, visits and notes on the page.
+  The **Audit log** records who did what.
+- The sheet itself stays private (**Share → General access → Restricted**). Staff use the
+  page, not the sheet; the "Open the Google Sheet" button only shows for the owner.
+- The sheet must be owned by a company (Workspace) account, because the script runs as the
+  sheet's owner.
+
+## Set it up (once, about 10 minutes)
+
+1. Open the partners Google Sheet while signed in as its owner (the company account).
 2. Click **Extensions → Apps Script**.
-3. Delete everything in the editor, paste in all of `PartnersSheet.gs`, and click the save icon.
-4. Choose a passcode (something long you don't use elsewhere). Click the gear
-   (**Project Settings**) on the left, scroll to **Script properties**, click
-   **Add script property**, and enter Property `PASSCODE`, Value: your passcode. Save.
-5. Click **Deploy → New deployment**. Click the gear next to "Select type" and choose
-   **Web app**. Set **Execute as: Me** and **Who has access: Anyone**. Click **Deploy**,
-   then **Authorize access** and allow it. (If Google warns the app isn't verified, click
-   **Advanced → Go to … (unsafe)** — it's your own script.)
-6. Copy the **Web app URL** (ends in `/exec`) and put it in `docs/partners/config.js`
-   as `sheetUrl` — or paste it on the site under **Visits → Google Sheet** on each device.
-7. On each phone or computer: open the site, go to **Visits → Google Sheet**, enter the
-   passcode and tap **Connect**. The first sync fills the Partners tab with your list.
+3. In `Code.gs`: delete everything, paste in all of `apps-script/partners/Code.gs`, and save.
+4. Click **+** next to Files → **HTML**, name it `Index` (Google adds `.html`), delete what's
+   in it, paste in all of `apps-script/partners/Index.html`, and save.
+5. Click the gear (**Project Settings**) → **Script properties**. Delete `PASSCODE` if it's
+   there. Add `ALLOWED_DOMAIN` with the company's email domain as the value. Save.
+6. Click **Deploy → New deployment**. Gear next to "Select type" → **Web app**. Set
+   **Execute as: Me** and **Who has access: Anyone within [the organization]**. Click **Deploy**, then
+   **Authorize access** and allow it (it asks to use the sheet, to see your email address,
+   and to connect to outside services for map positions and driving times). If Google warns
+   the app isn't verified, click **Advanced → Go to … (unsafe)**; it's your own script.
+7. Copy the **Web app URL** (ends in `/exec`), open it, and bookmark it (on a phone:
+   Share → Add to Home Screen). Share the link with staff who should use it.
+8. Turn off the old passcode sync: **Deploy → Manage deployments**, select the older
+   deployment that's set to **Anyone**, and click **Archive**.
 
-## Moving to a new sheet
-
-1. Set up the new sheet with the steps above (paste `PartnersSheet.gs`, add `PASSCODE`, deploy).
-   Using the same passcode as before means devices reconnect without asking.
-2. Reload the new sheet. A **Referral partners** menu appears at the top. Click
-   **Referral partners → Copy data from old sheet…**, paste the old sheet's link, and click
-   **OK**. The first time, Google asks you to allow the script to read your sheets; allow it.
-3. It copies the old **Visits** and **Partners** tabs (including deleted rows and any columns
-   you added) and tells you how many rows it copied. The old sheet isn't changed. Rows are
-   matched by ID, so running it again only adds what's new, never duplicates.
-4. Put the new web app URL in `docs/partners/config.js` as `sheetUrl`. Each device then sends
-   anything it has that wasn't in the old sheet.
-5. A day later, run the copy once more to catch any last changes made to the old sheet, then
-   turn the old script off: in the old sheet, **Extensions → Apps Script → Deploy → Manage
-   deployments → Archive**. Keep the old sheet as a backup.
-
-## Editing in the sheet
-
-You can edit cells or add rows in the sheet. The script fills in **Updated** (and an ID
-for new rows) so your change syncs to the site the next time it opens. Dates are
-`2026-11-08` and times `14:30` (other common formats are understood too).
-
-- To delete a visit, put `Yes` in **Deleted** rather than deleting the row; to remove a
-  partner, put `Yes` in **Removed**. Rows deleted outright would come back from devices
-  that still have them.
-- Deleted/removed rows turn grey. You can sort or filter the tabs however you like, and add
-  your own columns.
+The first time the page opens it adds map positions for the partners to the sheet.
 
 ## If you change the script later
 
-Use **Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy**
-to keep the same URL.
+Paste the new `Code.gs` and/or `Index.html`, then **Deploy → Manage deployments → edit
+(pencil) → Version: New version → Deploy**. This keeps the same link.
 
-## What it can and can't do
+## Editing in the sheet
 
-- Without the passcode it does nothing and returns nothing. After 10 wrong tries it locks
-  for 15 minutes. The passcode is kept only in the script's properties and on your
-  connected devices — never in the website's code, and never in backup files.
-- Anyone with the passcode and the URL can read and change the visit data, so treat the
-  passcode like a password. To change it, edit the `PASSCODE` property; devices will
-  ask for the new one.
-- If two devices edit the same visit before syncing, the most recent edit wins.
+You can edit cells or add rows in the sheet; reload the page to see the change. The script
+fills in **Updated** (and an ID for new rows). Dates are `2026-11-08` and times `14:30`
+(other common formats are understood too).
+
+- To delete a visit, put `Yes` in **Deleted**; to remove a partner, put `Yes` in **Removed**.
+  Those rows turn grey and stop showing on the page.
+- Changing a partner's address clears its map position, and the page looks it up again the
+  next time that partner is in a route.
+- You can sort or filter the tabs however you like, and add your own columns.
+
+## Troubleshooting
+
+- **"Sorry, unable to open the file at this time"**: the browser is signed in to more than
+  one Google account. Open the link in a private/incognito window, or a browser profile
+  signed in only to the work account.
+- **"You don't have access"**: the page shows which account you're signed in as. Sign in
+  with a company account.
+- The page needs an internet connection to save. If a save fails, the window stays open and
+  says so; try again when you have signal.
 
 ---
 

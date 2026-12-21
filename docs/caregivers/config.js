@@ -17,5 +17,11 @@ window.CAREGIVERS_CONFIG = {
 
   // "Copy message" text. {first} = first name, {item} = driver's license / car insurance,
   // {date} = MM/DD, {when} = "is expiring soon on" or "expired on".
+  // Annual training "Copy text message" (shown a week after the first training email).
+  // {first} = first name, {date} = e.g. Fri 1/11, {link} = the training site.
+  trainingText: "Hi {first}! Friendly reminder from Right at Home: your Annual Caregiver Training is due {date}. It takes about 1.5 hours (paid): {link} Thank you!",
+  trainingTextLate: "Hi {first}! Friendly reminder from Right at Home: your Annual Caregiver Training was due {date}. Please complete it as soon as you can (about 1.5 hours, paid): {link} Thank you!",
+  trainingLink: "https://rah-boulder.github.io/rah/carer-training/",
+
   message: "Hi {first}! It looks like your {item} {when} {date}. Can you please send us your updated {item}? We need to have it to continue to assign shifts. Thank you!"
 };

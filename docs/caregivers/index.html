@@ -9,7 +9,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Caregiver Compliance</title>
   <meta name="theme-color" content="#b5303a">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <header class="top">
@@ -101,9 +101,11 @@
         <button type="button" class="btn small" id="sync-now-btn">Sync now</button>
         <button type="button" class="link danger" id="sync-off-btn">Disconnect this device</button>
       </div>
+      <p class="small warn-note" id="old-script-note" hidden>Your Google Sheet's script is an old version, so emails and other new details don't come through. In the Google Sheet: Extensions → Apps Script, paste the latest CaregiversSheet code and save, then Deploy → Manage deployments → pencil → Version: New version → Deploy. Then click Sync now.</p>
       <p class="small warn-note" id="weak-note" hidden>Your passcode is short, so it could eventually be guessed. Change it to at least 12 characters (for example four unrelated words) under Apps Script → Project Settings → Script properties, then connect again.</p>
     </section>
 
+    <p class="small muted version" id="version"></p>
   </main>
 
   <!-- Add / edit a caregiver -->
@@ -117,6 +119,7 @@
         <label>First name <input type="text" name="first" required autocomplete="off"></label>
         <label>Last name <input type="text" name="last" required autocomplete="off"></label>
       </div>
+      <label class="email-field">Email <input type="email" name="email" autocomplete="off" placeholder="Caregiver's email address"></label>
       <label>Hire date <input type="date" name="hireDate"></label>
       <p class="small muted hint" id="ed-due-hint"></p>
       <div class="field-grid">
@@ -127,7 +130,6 @@
         <label>Annual training due <input type="date" name="trainingDue"></label>
         <label>Last training completed <input type="date" name="lastTraining"></label>
       </div>
-      <label>Notes <textarea name="notes" rows="2"></textarea></label>
       <label class="check" id="ed-inactive-wrap"><input type="checkbox" name="inactive"> Inactive (no longer working — hidden from the lists)</label>
       <div class="dialog-foot">
         <button type="button" class="link danger" id="ed-delete" hidden>Delete caregiver</button>
@@ -176,7 +178,8 @@
 
   <div id="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span><button type="button" id="toast-undo" hidden>Undo</button></div>
 
-  <script src="config.js?v=3"></script>
-  <script src="app.js?v=6"></script>
+  <script src="errors.js?v=1"></script>
+  <script src="config.js?v=5"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

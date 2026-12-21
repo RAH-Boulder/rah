@@ -5,8 +5,11 @@
   "use strict";
 
   const CONFIG = Object.assign({ expiringDays: 10, trainingDays: 30, trainingMonths: 11, sheetUrl: "", message: "" }, window.CAREGIVERS_CONFIG || {});
+  const VERSION = 15; // also bump the ?v= numbers in index.html
+  const NEEDS_SCRIPT = 3; // SCRIPT_VERSION in apps-script/CaregiversSheet.gs this page needs
   const STORE_KEY = "rah-caregivers-v1";
-  const FIELDS = ["first", "last", "hireDate", "licenseExp", "insuranceExp", "trainingDue", "lastTraining", "notes"];
+  const FIELDS = ["first", "last", "email", "hireDate", "licenseExp", "insuranceExp", "trainingDue", "lastTraining", "notes"];
+  const FORM_FIELDS = FIELDS.filter(f => f !== "notes"); // notes stay in the sheet but are not shown on the page
 
   // ---------- Storage ----------
   function loadState() {
@@ -88,7 +91,8 @@
   const nameKey = (f, l) => `${f || ""} ${l || ""}`.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]+/g, " ").trim();
   const byId = id => state.caregivers.find(c => c.id === id);
   const active = () => state.caregivers.filter(c => !c.inactive);
-  const cmpName = (a, b) => (a.last || "").localeCompare(b.last || "") || (a.first || "").localeCompare(b.first || "");
+  const byText = (x, y) => (x || "").trim().localeCompare((y || "").trim(), undefined, { sensitivity: "base" });
+  const cmpName = (a, b) => byText(a.first, b.first) || byText(a.last, b.last); // first name A–Z, then last name
 
   let toastTimer = null, undoFn = null;
   function toast(msg, undo) {
@@ -157,6 +161,15 @@
     });
   }
 
+  // Training emails are sent by the Google Sheet's script each morning; this shows what it did.
+  function emailNote(c) {
+    if (!c.email) return `<button type="button" class="email-note missing" data-edit="${esc(c.id)}" data-focus="email">✉ No email on file — add one</button>`;
+    const sent = c.reminderFor && c.reminderFor === c.trainingDue;
+    if (sent) return `<span class="email-note sent">✉ Last training email sent ${fmt(c.reminderOn)}</span>`;
+    if (daysBetween(today(), c.trainingDue) < 1) return `<span class="email-note">✉ No training emails were sent for this due date</span>`;
+    return `<span class="email-note">✉ Training email goes out the next morning</span>`;
+  }
+
   function renderTraining() {
     const rows = trainingRows();
     $("#training-count").textContent = rows.length;
@@ -170,9 +183,11 @@
           <button type="button" class="row-name" data-edit="${esc(r.c.id)}">${esc(fullName(r.c))}</button>
           <span class="row-what">Due ${fmtLong(r.c.trainingDue)}${isDate(r.c.hireDate) ? ` · hired ${fmt(r.c.hireDate)}` : ""}${isDate(r.c.lastTraining) ? ` · last done ${fmt(r.c.lastTraining)}` : ""}</span>
           <span class="row-status ${st.cls}">${st.text}</span>
+          ${emailNote(r.c)}
         </div>
         <div class="row-btns">
           <button type="button" class="btn small" data-done="${esc(r.c.id)}">Mark completed</button>
+          ${textDue(r.c) ? `<button type="button" class="btn small ghost" data-text="${esc(r.c.id)}">Copy text message</button>` : ""}
           <button type="button" class="btn small ghost grey" data-inactive="${esc(r.c.id)}">Make inactive</button>
         </div>
       </div>`;
@@ -232,7 +247,7 @@
 
   // ---------- Clicks ----------
   document.addEventListener("click", e => {
-    const t = e.target.closest("[data-edit],[data-done],[data-renew],[data-copy],[data-inactive],[data-active],[data-sort],[data-close]");
+    const t = e.target.closest("[data-edit],[data-done],[data-text],[data-renew],[data-copy],[data-inactive],[data-active],[data-sort],[data-close]");
     if (!t) return;
     if (t.dataset.close !== undefined) { t.closest("dialog").close(); return; }
     if (t.dataset.sort) {
@@ -240,6 +255,7 @@
       save(); renderRoster(); return;
     }
     if (t.dataset.done) { openDone(t.dataset.done); return; }
+    if (t.dataset.text) { copyTrainingText(t.dataset.text); return; }
     if (t.dataset.inactive) { setInactive(t.dataset.inactive, true); return; }
     if (t.dataset.active) { setInactive(t.dataset.active, false); return; }
     if (t.dataset.renew) { openRenew(t.dataset.renew, t.dataset.item); return; }
@@ -255,6 +271,25 @@
   $("#show-inactive").addEventListener("change", e => { state.settings.showInactive = e.target.checked; save(); renderRoster(); });
   $("#add-btn").addEventListener("click", () => openEdit(null));
   document.querySelector('a[href="#missing-card"]').addEventListener("click", () => { $("#missing-card details").open = true; });
+
+  // A week after the first training email (or once overdue), offer a short text message.
+  function textDue(c) {
+    const left = daysBetween(today(), c.trainingDue);
+    if (left < 0) return true;
+    if (c.reminderFor !== c.trainingDue) return false; // no email yet for this due date
+    if (isDate(c.firstEmailOn) && c.reminderFor === c.trainingDue) return daysBetween(c.firstEmailOn, today()) >= 7;
+    return left <= CONFIG.trainingDays - 7; // older records: the first email goes out 30 days before
+  }
+  async function copyTrainingText(id) {
+    const c = byId(id);
+    if (!c) return;
+    const late = daysBetween(today(), c.trainingDue) < 0;
+    const date = new Date(ms(c.trainingDue)).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "numeric", day: "numeric" }).replace(",", "");
+    const text = (late ? CONFIG.trainingTextLate : CONFIG.trainingText)
+      .replace(/\{first\}/g, c.first || "").replace(/\{date\}/g, date).replace(/\{link\}/g, CONFIG.trainingLink);
+    try { await navigator.clipboard.writeText(text); toast("Text copied — paste it into a text message to " + (c.first || "them") + "."); }
+    catch (err) { window.prompt("Copy this text:", text); }
+  }
 
   async function copyMessage(id, key) {
     const c = byId(id), it = ITEMS.find(i => i.key === key);
@@ -276,7 +311,7 @@
     $("#ed-title").textContent = c ? fullName(c) : "Add caregiver";
     $("#ed-delete").hidden = !c;
     $("#ed-inactive").hidden = !c || !!c.inactive;
-    FIELDS.forEach(f => { edForm.elements[f].value = c ? (c[f] || "") : ""; });
+    FORM_FIELDS.forEach(f => { edForm.elements[f].value = c ? (c[f] || "") : ""; });
     $("#ed-training-fields").hidden = !c;
     edForm.elements.hireDate.required = !c;
     $("#ed-inactive-wrap").hidden = !c; // new caregivers: worked out from the hire date
@@ -312,8 +347,9 @@
   edForm.addEventListener("submit", e => {
     e.preventDefault();
     const v = {};
-    FIELDS.forEach(f => { v[f] = edForm.elements[f].value.trim(); });
+    FORM_FIELDS.forEach(f => { v[f] = edForm.elements[f].value.trim(); });
     if (!v.first || !v.last) return;
+    if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) { toast("That email address doesn't look right."); edForm.elements.email.focus(); return; }
     if (!editingId) { v.trainingDue = nextTraining(v.hireDate); v.lastTraining = ""; }
     else if (!v.trainingDue && isDate(v.hireDate) && !v.lastTraining) v.trainingDue = nextTraining(v.hireDate);
     v.inactive = edForm.elements.inactive.checked;
@@ -417,7 +453,7 @@
   // and sends everything back.
   const syncUrl = () => CONFIG.sheetUrl || state.settings.syncUrl || "";
   const syncOn = () => !!(syncUrl() && state.settings.syncKey);
-  let syncTimer = null, syncing = false, syncAgain = false, syncError = "";
+  let syncTimer = null, syncing = false, syncAgain = false, syncError = "", connecting = false;
 
   function scheduleSync(delay) {
     if (!syncOn()) return;
@@ -444,7 +480,9 @@
       if (tomb) delete state.removed[sc.id];
       if (!lc || su >= (lc.updated || "")) {
         if (!sc.first && !sc.last) return;
-        const rec = { id: sc.id, inactive: !!sc.inactive, updated: su };
+        const rec = { id: sc.id, inactive: !!sc.inactive, updated: su,
+          reminderFor: parseDate(sc.reminderFor) || "", reminderOn: parseDate(sc.reminderOn) || "",
+          firstEmailOn: parseDate(sc.firstEmailOn) || "" };
         FIELDS.forEach(f => { rec[f] = String(sc[f] || ""); });
         DATE_FIELDS.forEach(f => { const d = parseDate(rec[f]); rec[f] = d || ""; });
         if (lc) Object.assign(lc, rec); else local.set(sc.id, rec);
@@ -459,18 +497,26 @@
     if (!navigator.onLine) { syncError = "offline"; setSyncPill("bad"); renderSyncCard(); return; }
     syncing = true; setSyncPill("syncing");
     try {
-      const res = await fetch(syncUrl(), {
-        method: "POST", redirect: "follow",
-        headers: { "Content-Type": "text/plain;charset=utf-8" }, // plain text avoids a CORS preflight Apps Script can't answer
-        body: JSON.stringify(payload())
-      });
-      const j = await res.json();
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 45000);
+      let raw;
+      try {
+        const res = await fetch(syncUrl(), {
+          method: "POST", redirect: "follow", signal: ctrl.signal,
+          headers: { "Content-Type": "text/plain;charset=utf-8" }, // plain text avoids a CORS preflight Apps Script can't answer
+          body: JSON.stringify(payload())
+        });
+        raw = await res.text();
+      } finally { clearTimeout(timer); }
+      let j;
+      try { j = JSON.parse(raw); }
+      catch (err) { j = { ok: false, error: /authori[sz]/i.test(raw) ? "auth" : "not json" }; }
       if (!j.ok) {
         if (j.error === "passcode") { delete state.settings.syncKey; save(); toast("The Google Sheet passcode is wrong. Enter it again at the bottom of the page."); }
         syncError = j.error || "error";
         setSyncPill("bad"); return;
       }
       $("#weak-note").hidden = !j.weak;
+      $("#old-script-note").hidden = (j.script || 0) >= NEEDS_SCRIPT;
       applyServer(j);
       state.settings.lastSync = stamp(); syncError = "";
       save();
@@ -478,7 +524,7 @@
       if (!document.querySelector("dialog[open]")) renderAll();
       setSyncPill("ok");
     } catch (e) {
-      syncError = "network"; setSyncPill("bad");
+      syncError = e && e.name === "AbortError" ? "timeout" : "network"; setSyncPill("bad");
       if (manual) toast("Couldn't reach the Google Sheet. Changes are saved here and will sync later.");
     } finally {
       syncing = false;
@@ -500,13 +546,23 @@
     $("#sync-connected").hidden = !on;
     $("#sync-url-wrap").hidden = !!CONFIG.sheetUrl;
     let msg;
-    if (!on) msg = syncError === "passcode" ? "Wrong passcode — try again." : "Not connected. The caregiver list is only saved in this browser.";
+    const end = (syncUrl().match(/(.{8})\/exec$/) || [])[1] || "";
+    let bad = true;
+    if (connecting) { msg = "Checking the passcode with the Google Sheet… (this can take up to 10 seconds)"; bad = false; }
+    else if (!on && syncError === "passcode") msg = `That passcode doesn't match. The website uses the Google Sheet whose script address ends in "…${end}/exec". Copy the passcode from that sheet: Extensions → Apps Script → Project Settings (gear) → Script properties → PASSCODE.`;
+    else if (!on) { msg = "Not connected. Enter the passcode and click Connect."; bad = false; }
+    else if (syncError === "auth") msg = "Google needs you to allow the sheet's script again. In the Google Sheet, click Caregivers → Send me test training emails and click Allow, then click Sync now here.";
+    else if (syncError === "not json") msg = `The Google Sheet answered with something unexpected. In Apps Script, check Deploy → Manage deployments: it must be a Web app, Execute as: Me, Who has access: Anyone, and its address must end in "…${end}/exec".`;
+    else if (syncError === "timeout") msg = "The Google Sheet didn't answer within 45 seconds. Wait a minute and click Sync now.";
     else if (syncError === "network" || syncError === "offline") msg = "Couldn't reach the sheet. Changes are saved here and will sync when you're back online.";
     else if (syncError === "locked") msg = "The sheet's script is an old version. Update it (see the setup steps) and click Sync now.";
     else if (syncError === "not set up") msg = "The sheet's script has no PASSCODE set yet. See the setup steps.";
     else if (syncError) msg = "The sheet reported a problem: " + syncError;
-    else msg = state.settings.lastSync ? `Connected. Last synced ${new Date(state.settings.lastSync).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "Connected.";
+    else { bad = false; msg = state.settings.lastSync ? `Connected. Last synced ${new Date(state.settings.lastSync).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "Connected."; }
     $("#sync-status").textContent = msg;
+    $("#sync-status").classList.toggle("warn-note", bad);
+    $("#sync-form button[type=submit]").disabled = connecting;
+    $("#sync-form button[type=submit]").textContent = connecting ? "Checking…" : "Connect";
     $("#sync-card").classList.toggle("warn-card", !on);
   }
   $("#sync-form").addEventListener("submit", e => {
@@ -517,10 +573,12 @@
       state.settings.syncUrl = url;
     }
     if (!key) return;
-    state.settings.syncKey = key; syncError = "";
+    state.settings.syncKey = key.replace(/^\s+|\s+$/g, ""); syncError = "";
     $("#sync-key").value = "";
-    save(); renderSyncCard();
-    syncNow(true);
+    save();
+    connecting = true; renderSyncCard();
+    syncing = false; // a stuck earlier attempt must not block this one
+    syncNow(true).finally(() => { connecting = false; renderSyncCard(); });
   });
   $("#sync-now-btn").addEventListener("click", () => syncNow(true));
   $("#sync-off-btn").addEventListener("click", () => {
@@ -542,6 +600,7 @@
   setInterval(() => { if (today() !== renderedDay && !document.querySelector("dialog[open]")) renderAll(); }, 60000);
   window.addEventListener("online", () => syncOn() && syncNow());
 
+  $("#version").textContent = "Version " + VERSION;
   renderAll();
   renderSyncCard(); setSyncPill("ok");
   if (syncOn()) syncNow();

@@ -172,7 +172,6 @@ textarea {
 }
 textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .status.error { color: var(--bad); }
-#ask .who { margin-bottom: 14px; }
 
 @media print {
   @page { size: letter portrait; margin: 12mm; }
@@ -188,10 +187,6 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .form-text ol, .doc-body ol { margin: 0 0 10px; padding-left: 22px; }
 .form-text li, .doc-body li { margin: 3px 0; }
 .form-meta { margin: 0 0 6px; }
-.privacy-note {
-  background: var(--bg); border-left: 3px solid var(--accent); border-radius: 4px;
-  padding: 10px 14px; font-size: .92rem; margin: 0 0 14px;
-}
 .update-note { margin: 0; padding: 14px 16px; background: var(--bad-bg); color: var(--bad); font-weight: 600; text-align: center; }
 .sign-callout { font-size: 1.5rem; line-height: 1.35; font-weight: 600; margin: 4px 0 0; }
 .sign-callout strong { display: block; margin-top: 6px; color: var(--bad); font-weight: 700; }

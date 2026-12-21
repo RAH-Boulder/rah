@@ -4,7 +4,7 @@
   // Must match data-version in index.html. Bump both (and the ?v= on the
   // style/script links) on every change: right after an update, a browser can
   // otherwise pair a cached old page with this new script, which breaks the quiz.
-  const VERSION = "2026-10-30.1";
+  const VERSION = "2026-12-21.3";
   if (document.documentElement.dataset.version !== VERSION) {
     // Load the page again under a new URL so the browser can't use its cached copy.
     const key = "carer-training-reloaded-for";
@@ -439,8 +439,6 @@
     $("sign-first").value = first;
     $("sign-last").value = last;
     $("sign-date").value = longDate(new Date());
-    if (!$("ask-name").value) $("ask-name").value = `${first} ${last}`;
-    if (!$("ask-email").value) $("ask-email").value = email;
     show("sign");
   });
 
@@ -583,42 +581,4 @@
       .catch(() => window.print())
       .finally(() => { btn.disabled = false; btn.textContent = label; });
   };
-
-  // ----- Questions -----
-  $("ask-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const status = $("ask-status");
-    const name = $("ask-name").value.trim();
-    const email = $("ask-email").value.trim();
-    const text = $("ask-text").value.trim();
-    status.hidden = false;
-    if (!name || !/^\S+@\S+\.\S+$/.test(email) || !text) {
-      status.className = "status error";
-      status.textContent = "Please fill in your name, a valid email and your question.";
-      return;
-    }
-    const subject = `Training question from ${name}`;
-    const btn = $("ask-send");
-    btn.disabled = true;
-    status.className = "status warn";
-    status.textContent = "Sending…";
-    postForm({ _subject: subject, _replyto: email, Name: name, Email: email, Question: text, Training: cfg.title })
-      .then(() => {
-        status.className = "status ok";
-        status.textContent = "✓ Thanks — your question was sent. We'll reply by email.";
-        $("ask-text").value = "";
-      })
-      .catch((err) => {
-        status.className = "status error";
-        status.innerHTML = "";
-        status.append("We couldn't send it automatically. ");
-        // Show FormSubmit's own reason (e.g. activation needed, too many
-        // requests) so problems can be diagnosed from the page.
-        if (err && err.message && !/^(not sent|Failed to fetch|Load failed|NetworkError)/i.test(err.message)) {
-          status.append(`(${err.message}) `);
-        }
-        status.append("Please try again in a few minutes.");
-      })
-      .finally(() => { btn.disabled = false; });
-  });
 })();

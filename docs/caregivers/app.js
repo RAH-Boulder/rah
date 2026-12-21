@@ -5,7 +5,7 @@
   "use strict";
 
   const CONFIG = Object.assign({ expiringDays: 10, trainingDays: 30, trainingMonths: 11, sheetUrl: "", message: "" }, window.CAREGIVERS_CONFIG || {});
-  const VERSION = 14; // also bump the ?v= numbers in index.html
+  const VERSION = 15; // also bump the ?v= numbers in index.html
   const NEEDS_SCRIPT = 3; // SCRIPT_VERSION in apps-script/CaregiversSheet.gs this page needs
   const STORE_KEY = "rah-caregivers-v1";
   const FIELDS = ["first", "last", "email", "hireDate", "licenseExp", "insuranceExp", "trainingDue", "lastTraining", "notes"];

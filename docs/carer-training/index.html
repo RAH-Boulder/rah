@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-version="2026-12-21.1">
+<html lang="en" data-version="2026-12-21.2">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Dancing+Script:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026-12-21.1">
+  <link rel="stylesheet" href="style.css?v=2026-12-21.2">
 </head>
 <body>
   <header class="site-header">
@@ -19,7 +19,6 @@
         <li data-step="sign"><span>3</span> Sign</li>
         <li data-step="done"><span>4</span> Done</li>
       </ol>
-      <p class="small"><a href="#ask">Have a question? Ask us here.</a></p>
     </div>
   </header>
 
@@ -164,35 +163,11 @@
         </div>
       </div>
     </section>
-
-    <!-- Questions: available at any step -->
-    <section id="ask" class="card">
-      <h2>Have a question?</h2>
-      <p>Ask about training. We'll reply by email.</p>
-      <p class="privacy-note" id="ask-privacy"><strong>Please don't include client names or health information.</strong></p>
-      <form id="ask-form" novalidate onsubmit="return false">
-        <div class="who">
-          <label>Your name
-            <input type="text" id="ask-name" autocomplete="name" required>
-          </label>
-          <label>Your email
-            <input type="email" id="ask-email" autocomplete="email" required>
-          </label>
-        </div>
-        <label>Your question
-          <textarea id="ask-text" rows="4" required aria-describedby="ask-privacy"></textarea>
-        </label>
-        <p id="ask-status" class="status" role="status" hidden></p>
-        <div class="actions">
-          <button type="submit" class="btn primary" id="ask-send">Send question</button>
-        </div>
-      </form>
-    </section>
   </main>
 
   <!-- html2pdf.js 0.10.1 (MIT), copied from the official npm package so no outside site can change it -->
   <script src="vendor/html2pdf.bundle.min.js"></script>
-  <script src="config.js?v=2026-12-21.1"></script>
-  <script src="app.js?v=2026-12-21.1"></script>
+  <script src="config.js?v=2026-12-21.2"></script>
+  <script src="app.js?v=2026-12-21.2"></script>
 </body>
 </html>

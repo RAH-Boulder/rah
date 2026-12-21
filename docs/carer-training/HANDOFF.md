@@ -13,7 +13,6 @@ https://rah-boulder.github.io/rah/carer-training/. `README.md` here has more det
 4. **Done:** the signed one-page PDF (`First Last 2026.pdf`) is emailed to the office through
    FormSubmit, and a row is added to the completions Google Sheet. The caregiver can download
    or print it.
-- A "Have a question?" box on every step emails questions through FormSubmit.
 
 ## Files
 - `config.js`: everything editable: title, `formSubmitId`, `sheetUrl`, `youtubeId`,
@@ -36,8 +35,8 @@ https://rah-boulder.github.io/rah/carer-training/. `README.md` here has more det
 ## Decisions already made (keep them)
 - **Email goes through FormSubmit** (free, uses alias `formSubmitId`). The owner chose this over
   sending email from Apps Script. The signed PDF is sent as a normal multipart form post into a
-  hidden iframe, because FormSubmit's AJAX endpoint drops attachments. The questions box uses the
-  AJAX endpoint (45-second timeout) and shows FormSubmit's error reason if it refuses.
+  hidden iframe, because FormSubmit's AJAX endpoint drops attachments (the AJAX endpoint is only a
+  fallback that sends the record without the PDF).
 - **The last page must say "Almost done — sending your signed form… please keep this page
   open"** until the send finishes, then "All done — thank you!". Saying "All done" early made
   caregivers close the page and the email was never sent (October 2026, 5 lost emails).
@@ -57,9 +56,10 @@ https://rah-boulder.github.io/rah/carer-training/. `README.md` here has more det
 - No Google Drive saving (the owner turned it down for security).
 - No office email address anywhere in the site's code; fallback messages say "send it to the
   office".
-- The owner didn't want a "Video not playing?" link, an "If your form wasn't sent" section, or
-  the long privacy sentence in the questions box (only "Please don't include client names or
-  health information.").
+- The owner didn't want a "Video not playing?" link or an "If your form wasn't sent" section.
+- **No "Have a question?" box** (the owner removed it in December 2026).
+- The page background stays the original warm off-white (`--bg`); the owner tried light blue
+  and changed it back (December 2026).
 
 ## Re-creating a lost signed PDF
 If an email never arrived, ask the owner to paste the person's row from the completions sheet.

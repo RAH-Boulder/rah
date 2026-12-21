@@ -7,7 +7,6 @@ A small static site: a caregiver
 3. reads and signs the Annual Caregiver Training Acknowledgement (tick box, first and last name, typed signature, date),
 4. gets the signed form to download as PDF or print, named `First Last 2026.pdf`.
 
-A "Have a question?" box at the bottom of every step emails questions to the office.
 No server, no build step.
 
 ## Change things
@@ -18,8 +17,7 @@ Everything editable is in `config.js`:
   `answer` is the index of the correct option, counting from 0.
 - `sheetUrl` — optional Google Apps Script that adds a row per completion to a
   Google Sheet. Setup: `apps-script/README.md` in the repository root.
-- `formSubmitId` — FormSubmit's code for the office inbox, which gets completion records
-  and questions. (The email address itself is deliberately not in this code.)
+- `formSubmitId` — FormSubmit's code for the office inbox, which gets completion records. (The email address itself is deliberately not in this code.)
 - `passPercent` — percentage needed to pass (80, rounded up: 12 of 14).
 - `form` — the acknowledgement caregivers sign: title, organisation, training length,
   topics and the statements they confirm.

@@ -12,7 +12,7 @@ window.TRAINING_CONFIG = {
 
   // Web app URL of the Google Apps Script that adds a row to the completions
   // Google Sheet (apps-script/CompletionsSheet.gs). Leave empty to turn it off.
-  sheetUrl: "https://script.google.com/macros/s/AKfycbwy2R7XDDSDBPFRS1jVaFKcrg8wLnGjqq7f6DF8dnuzjKg1FtmeqtArDKb0R9XpiHGb/exec",
+  sheetUrl: "https://script.google.com/macros/s/AKfycbysFYDApuas0t-X_zOYEKdldZpd6wimpybbNevG9MxBgjq6zRiOmLR8-ZFAZGgu7LQS/exec",
 
   // YouTube video ID of the training video (from https://youtu.be/<ID>). The
   // video must be Unlisted (not Private) with "Allow embedding" on. With a

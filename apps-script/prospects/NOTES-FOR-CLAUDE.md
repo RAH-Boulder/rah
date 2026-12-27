@@ -10,7 +10,8 @@ the follow-up text on Day 1 (immediately on add), Day 2 (+1), Day 3 (+2), Day 14
 themselves (from GoTo). Prospects who respond are made inactive with the **Make inactive…** dropdown.
 
 ## Where things live
-- **Code:** `apps-script/prospects/Code.gs` (server) and `apps-script/prospects/Index.html` (page),
+- **Code:** `apps-script/prospects/Code.gs` (server), `apps-script/prospects/Index.html` (page) and
+  `apps-script/prospects/Signature.gs` (signature pictures for the welcome email),
   on branch `claude/eager-planck-r32ik1` of `RAH-Boulder/rah` (formerly `shana-a11y/rah`) unless it
   has since been merged into `main`. Later changes (light blue background, welcome email) are on branch
   `claude/great-fermi-r7mhjd`.
@@ -32,8 +33,11 @@ themselves (from GoTo). Prospects who respond are made inactive with the **Make 
   Subject, Message, Attachments from Gmail draft). Attachments: every file on the draft in the owner's
   Gmail whose subject is "Welcome email attachments" (GmailApp.getDrafts). Google Drive was tried first
   but the Workspace's Drive SDK setting blocks DriveApp, and Shana chose not to change it, so don't use
-  DriveApp. The draft's body (HTML, with cid: inline images mapped via getRawContent) is appended as
-  Shana's signature. The PDFs are not in GitHub. Sent with MailApp from shana@'s account (the script runs as
+  DriveApp. The draft's body is ignored. Signature (from Shana's "Prospect Email" Word document):
+  phone, award badges, Caring.com and Google review buttons (links), website; built in
+  welcomeSignature_ (Code.gs) with the three JPEGs as base64 in **Signature.gs** (third Apps Script
+  file, "Signature"), sent as inlineImages. Email text is 10pt Arial like that document. The PDFs are
+  not in GitHub. Sent with MailApp from shana@'s account (the script runs as
   her); signed "Shana". Recorded in Prospects columns "Welcome email sent" / "Welcome email sent by";
   not re-sent unless "Send again". Optional "Email" column for the prospect. GmailApp needs a new
   permission: run `testWelcomeEmail` from the editor once (it calls ScriptApp.requireAllScopes; also
@@ -47,7 +51,7 @@ themselves (from GoTo). Prospects who respond are made inactive with the **Make 
   is in the sheet menu: Prospects → Send a test email to both addresses.
 
 ## How Shana updates the live app (no coding tools on her side)
-1. Copy Code.gs and Index.html from GitHub ("Copy raw file" button) and paste over the matching files
+1. Copy Code.gs, Index.html (and Signature.gs if it changed) from GitHub ("Copy raw file" button) and paste over the matching files
    in Apps Script; Save.
 2. Deploy → Manage deployments → select the existing deployment → pencil → Version: **New version** →
    Deploy. (Never "New deployment": that changes the URL.)

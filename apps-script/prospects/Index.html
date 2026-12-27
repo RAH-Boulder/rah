@@ -337,7 +337,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     const body = String(w.html || "").replace(/\{(first|sender)\}/g, (_, k) => esc(v[k]));
     return "<details><summary>Preview the welcome email</summary>" +
       '<div class="msg welcome-msg"><b>Subject:</b> ' + esc(f(w.subject).replace(/\*\*(.+?)\*\*/g, "$1")) + '<div style="margin-top:10px">' + body + "</div></div>" +
-      '<span class="meta">Attachments: the PDFs attached to the Gmail draft “' + esc(w.draft || "") + '”. Your signature (the body of that draft) is added at the bottom.</span></details>';
+      '<span class="meta">Attachments: the PDFs attached to the Gmail draft “' + esc(w.draft || "") + '”. Under “Shana” the email also has the phone number, award badges, Caring.com and Google review buttons, and the website.</span></details>';
   }
   function finished(p) { return (p.steps[D.steps.length - 1] || {}).sent; }
   function statusTag(p) {

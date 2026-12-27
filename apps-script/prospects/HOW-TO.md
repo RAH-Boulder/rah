@@ -111,9 +111,9 @@ To see exactly what they'll get, click their name → **Preview the welcome emai
   subject **Welcome email attachments**. Every file attached to that draft goes with each welcome
   email. To change the PDFs, open the draft in Gmail's **Drafts** folder, add or remove files, and
   close it. Never send or delete that draft.
-- **Signature:** whatever is written in the body of that same Gmail draft (your email signature,
-  logo included) is added at the bottom of every welcome email. Leave the body empty for no
-  signature.
+- **Signature:** under "Warm regards, Shana" the email has the phone number, the award badges, the
+  Caring.com and Google review buttons, and the website link. These are built into the code
+  (Code.gs and Signature.gs); ask Claude to change them.
 
 ### When a "Text due" email arrives
 1. Open the email. The text is already written, with the prospect's name filled in.

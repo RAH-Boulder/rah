@@ -16,7 +16,8 @@
  * only when a staff member clicks "Send welcome email". Its wording is kept in the sheet's
  * "Welcome email" tab; its attachments (the PDFs) come from a saved draft in the owner's Gmail.
  *
- * Files in this Apps Script project: Code.gs (this file) and Index.html (the page).
+ * Files in this Apps Script project: Code.gs (this file), Index.html (the page) and Signature.gs
+ * (the pictures in the welcome email's signature).
  * Deploy as a web app with Execute as: Me, Who has access: Anyone within your organization.
  * Setup: apps-script/README.md ("Prospect follow-ups (Google-hosted)").
  */
@@ -78,8 +79,6 @@ const WELCOME_TEXT_V1 = "Hi {first},\n\n" +
 // subject (it can be changed in the "Welcome email" tab). The draft itself is never sent.
 const WELCOME_DRAFT = "Welcome email attachments";
 const DRAFT_ITEM = "Attachments from Gmail draft";
-// Anything written in that draft's body (e.g. your email signature, with its logo) is added at the
-// bottom of the welcome email.
 
 function stepCols_(s) { return { sent: s.label + " sent", by: s.label + " sent by", emailed: s.label + " emailed" }; }
 
@@ -452,32 +451,66 @@ function sendWelcome_(ss, to, p) {
   const v = { first: String(p.first || "").trim(), sender: String(p.sender || "").trim() };
   const fillW = function (t) { return String(t || "").replace(/\{(first|sender)\}/g, function (_, k) { return v[k]; }); };
   const text = fillW(w.body);
-  // The signature: whatever is written in the Gmail draft's body, added at the bottom as it is.
-  let html = welcomeHtml_(text), plain = welcomePlain_(text);
-  if (d.sigHtml) { html += '<div style="margin-top:14px">' + d.sigHtml + "</div>"; plain += "\n\n" + d.sigText; }
-  const opts = { to: to, subject: welcomePlain_(fillW(w.subject)), body: plain, htmlBody: html, attachments: files };
-  if (Object.keys(d.inline).length) opts.inlineImages = d.inline;
-  MailApp.sendEmail(opts);
+  const sig = welcomeSignature_();
+  MailApp.sendEmail({ to: to, subject: welcomePlain_(fillW(w.subject)), body: welcomePlain_(text) + "\n" + sig.text,
+    htmlBody: welcomeHtml_(text, sig.html), attachments: files, inlineImages: sig.inline });
   return files.length;
 }
 
-/** The welcome email as HTML: paragraphs, "1. " lines as a numbered list, "* " lines as bullets, **bold**. */
-function welcomeHtml_(text) {
+/**
+ * The welcome email as HTML: paragraphs, "1. " lines as a numbered list, "* " lines as bullets,
+ * **bold**; then `sigHtml` (the signature) straight under the last line ("Warm regards, Shana").
+ */
+function welcomeHtml_(text, sigHtml) {
   const inline = function (t) { return escapeHtml_(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); };
-  const blocks = String(text).replace(/\r/g, "").split(/\n\s*\n/);
-  return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#222222">' + blocks.map(function (b) {
+  const blocks = String(text).replace(/\r/g, "").split(/\n\s*\n/).filter(function (b) { return b.trim(); });
+  return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.4;color:#222222">' + blocks.map(function (b, n) {
+    const gap = n === blocks.length - 1 ? "0" : "0 0 1.1em";
     // "**1. Title**" (the number made bold too) is read as "1. **Title**".
     const lines = b.split("\n").filter(function (l) { return l.trim(); })
       .map(function (l) { return l.replace(/^(\s*)\*\*(\s*(?:\d+[.)]|[*•-])\s+)/, "$1$2**"); });
     const numbered = lines.length && lines.every(function (l) { return /^\s*\d+[.)]\s+/.test(l); });
     const bullets = lines.length && lines.every(function (l) { return /^\s*[*•-]\s+/.test(l); });
     if (numbered || bullets) {
-      return (numbered ? '<ol style="margin:0 0 14px;padding-left:28px">' : '<ul style="margin:0 0 14px;padding-left:28px">') + lines.map(function (l) {
-        return '<li style="margin:0 0 2px">' + inline(l.replace(/^\s*(\d+[.)]|[*•-])\s+/, "")) + "</li>";
+      return (numbered ? "<ol" : "<ul") + ' style="margin:' + gap + ';padding-left:36px">' + lines.map(function (l) {
+        return '<li style="margin:0">' + inline(l.replace(/^\s*(\d+[.)]|[*•-])\s+/, "")) + "</li>";
       }).join("") + (numbered ? "</ol>" : "</ul>");
     }
-    return '<p style="margin:0 0 14px">' + lines.map(inline).join("<br>") + "</p>";
-  }).join("") + "</div>";
+    return '<p style="margin:' + gap + '">' + lines.map(inline).join("<br>") + "</p>";
+  }).join("") + (sigHtml || "") + "</div>";
+}
+
+/**
+ * The signature under "Warm regards, Shana" (as in the "Prospect Email" Word document): phone number,
+ * award badges, Caring.com and Google review buttons (links), and the website. The pictures are in
+ * Signature.gs and are sent inside the email.
+ */
+const SIGNATURE = {
+  phone: "303.313.3073",
+  caringUrl: "http://www.caring.com/senior-care/colorado/boulder/right-at-home-boulder",
+  googleUrl: "https://maps.app.goo.gl/BK5LU6QuGoAFRHZC8",
+  websiteUrl: "http://seniorcareboulder.com", websiteText: "SeniorCareBoulder.com"
+};
+function welcomeSignature_() {
+  const inline = {};
+  ["badges", "caring", "google"].forEach(function (k) {
+    inline["sig_" + k] = Utilities.newBlob(Utilities.base64Decode(SIGNATURE_IMAGES[k]), "image/jpeg", "signature-" + k + ".jpg");
+  });
+  const img = function (k, w, h, alt) {
+    return '<img src="cid:sig_' + k + '" width="' + w + '" height="' + h + '" alt="' + escapeHtml_(alt) + '" style="display:block;border:0;width:' + w + "px;height:" + h + 'px">';
+  };
+  const a = function (url, inner) { return '<a href="' + escapeHtml_(url) + '" target="_blank" style="text-decoration:none">' + inner + "</a>"; };
+  const html =
+    '<div style="font-size:11pt;margin:0 0 10px">' + escapeHtml_(SIGNATURE.phone) + "</div>" +
+    '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td colspan="2" style="padding:0 0 4px">' +
+    img("badges", 456, 230, "Awards: Proudly Caring for Veterans, Caring Star, Caring Super Star, Best of Home Care Employer and Provider of Choice") + "</td></tr>" +
+    "<tr><td style=\"padding:0 8px 0 0\">" + a(SIGNATURE.caringUrl, img("caring", 184, 76, "Read our 5-star reviews on Caring.com")) + "</td>" +
+    "<td>" + a(SIGNATURE.googleUrl, img("google", 245, 76, "Click here to view our reviews on Google!")) + "</td></tr>" +
+    '<tr><td colspan="2" style="padding:12px 0 0;text-align:center;font-size:11pt">Or visit our website at ' +
+    '<a href="' + escapeHtml_(SIGNATURE.websiteUrl) + '" target="_blank" style="color:#1155cc">' + escapeHtml_(SIGNATURE.websiteText) + "</a></td></tr></table>";
+  const text = SIGNATURE.phone + "\n\nRead our reviews on Caring.com: " + SIGNATURE.caringUrl +
+    "\nView our reviews on Google: " + SIGNATURE.googleUrl + "\nOr visit our website at " + SIGNATURE.websiteText;
+  return { html: html, text: text, inline: inline };
 }
 
 /** The plain-text version (for email apps that don't show formatting): no double stars. */
@@ -487,7 +520,7 @@ function welcomePlain_(text) { return String(text).replace(/\*\*(.+?)\*\*/g, "$1
 function welcomeTemplate_(ss) {
   let sheet = ss.getSheetByName(WELCOME.name);
   const draftRow = [DRAFT_ITEM, WELCOME_DRAFT, "The subject of a draft in " + Session.getEffectiveUser().getEmail() +
-    "'s Gmail that has the PDFs attached. Every file attached to that draft is attached to the welcome email, and anything written in its body (e.g. your email signature) is added at the bottom. The draft itself is never sent."];
+    "'s Gmail that has the PDFs attached. Every file attached to that draft is attached to the welcome email. The draft itself is never sent."];
   if (!sheet) {
     sheet = tab_(ss, WELCOME);
     const rows = [["Subject", WELCOME_SUBJECT, "The email's subject line."],
@@ -538,10 +571,7 @@ function richToStars_(rich) {
   }).join("").replace(/\*\*\*\*/g, "");
 }
 
-/**
- * From the Gmail draft with this subject: the attached files, and its body as the signature
- * (HTML, plain text, and any pictures pasted into it, e.g. a logo).
- */
+/** From the Gmail draft with this subject: the attached files. */
 function welcomeDraft_(subject) {
   const want = String(subject || "").trim().toLowerCase();
   const me = Session.getEffectiveUser().getEmail();
@@ -557,39 +587,7 @@ function welcomeDraft_(subject) {
     "type that subject, attach the PDFs, and close the window (it's saved as a draft; don't send it).");
   const files = draft.getMessage().getAttachments({ includeInlineImages: false, includeAttachments: true });
   if (!files.length) throw new Error("The Gmail draft \"" + subject + "\" has no attachments. Open it in Gmail's Drafts folder, attach the PDFs, and close it.");
-  const msg = draft.getMessage();
-  const sigText = String(msg.getPlainBody() || "").trim();
-  let sigHtml = sigText ? String(msg.getBody() || "").trim() : "";
-  const inline = {};
-  if (sigHtml) {
-    sigHtml = sigHtml.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/^(\s*<div[^>]*>\s*<br\s*\/?>\s*<\/div>)+/i, "");
-    // Pictures pasted into the draft are referenced as cid:… ; send them along under the same names.
-    const cids = []; sigHtml.replace(/src=["']cid:([^"']+)["']/gi, function (_, c) { if (cids.indexOf(c) < 0) cids.push(c); return _; });
-    if (cids.length) {
-      const imgs = msg.getAttachments({ includeInlineImages: true, includeAttachments: false });
-      const byCid = inlineImageNames_(msg);
-      cids.forEach(function (c, i) {
-        const name = byCid[c];
-        const img = (name && imgs.filter(function (b) { return b.getName() === name; })[0]) || (imgs.length === cids.length ? imgs[i] : null);
-        if (img) inline[c] = img;
-      });
-    }
-  }
-  return { files: files, sigHtml: sigHtml, sigText: sigText, inline: inline };
-}
-
-/** Content-ID → file name of the pictures in a Gmail message, read from its raw MIME. */
-function inlineImageNames_(msg) {
-  const out = {};
-  let raw = "";
-  try { raw = msg.getRawContent(); } catch (e) { return out; }
-  raw.split(/\r?\n--[^\r\n]+\r?\n/).forEach(function (part) {
-    const head = part.split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, " ");
-    const cid = /^Content-ID:\s*<([^>]+)>/im.exec(head) || /^X-Attachment-Id:\s*(\S+)/im.exec(head);
-    const name = /filename="?([^";\r\n]+)"?/i.exec(head) || /name="?([^";\r\n]+)"?/i.exec(head);
-    if (cid && name) out[cid[1]] = name[1];
-  });
-  return out;
+  return { files: files };
 }
 
 function validEmail_(s) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(String(s || "")); }

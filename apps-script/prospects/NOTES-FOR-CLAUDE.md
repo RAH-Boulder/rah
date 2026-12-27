@@ -32,7 +32,8 @@ themselves (from GoTo). Prospects who respond are made inactive with the **Make 
   Subject, Message, Attachments from Gmail draft). Attachments: every file on the draft in the owner's
   Gmail whose subject is "Welcome email attachments" (GmailApp.getDrafts). Google Drive was tried first
   but the Workspace's Drive SDK setting blocks DriveApp, and Shana chose not to change it, so don't use
-  DriveApp. The PDFs are not in GitHub. Sent with MailApp from shana@'s account (the script runs as
+  DriveApp. The draft's body (HTML, with cid: inline images mapped via getRawContent) is appended as
+  Shana's signature. The PDFs are not in GitHub. Sent with MailApp from shana@'s account (the script runs as
   her); signed "Shana". Recorded in Prospects columns "Welcome email sent" / "Welcome email sent by";
   not re-sent unless "Send again". Optional "Email" column for the prospect. GmailApp needs a new
   permission: run `testWelcomeEmail` from the editor once (it calls ScriptApp.requireAllScopes; also

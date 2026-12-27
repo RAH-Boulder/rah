@@ -107,6 +107,8 @@ To see exactly what they'll get, click their name → **Preview the welcome emai
   also make words bold right in the cell: double-click the cell, select the words, press **Ctrl+B**
   (Mac: **Cmd+B**). To go back to the standard wording, delete everything in the Message cell and
   open the website once: it's filled in again.
+- **Sender's name** (what the prospect sees in their inbox): the **From name** row. It's "Shana"
+  unless you change it.
 - **Attachments:** they come from a saved draft in shana@seniorcareboulder.com's Gmail with the
   subject **Welcome email attachments**. Every file attached to that draft goes with each welcome
   email. To change the PDFs, open the draft in Gmail's **Drafts** folder, add or remove files, and

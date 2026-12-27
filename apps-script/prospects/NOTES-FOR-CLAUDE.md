@@ -30,7 +30,8 @@ themselves (from GoTo). Prospects who respond are made inactive with the **Make 
   emails only go to addresses in the owner's domain. Exception (Shana asked for it, Dec 2026): the
   **welcome email** goes to the prospect's own email address, only when staff click **✉ Send welcome
   email** (Day 1 card and details dialog). Wording: sheet tab **Welcome email** (Item / Value / Notes:
-  Subject, Message, Attachments from Gmail draft). Attachments: every file on the draft in the owner's
+  From name (default "Shana", passed as MailApp `name`; without it Gmail showed "shana"), Subject,
+  Message, Attachments from Gmail draft). Attachments: every file on the draft in the owner's
   Gmail whose subject is "Welcome email attachments" (GmailApp.getDrafts). Google Drive was tried first
   but the Workspace's Drive SDK setting blocks DriveApp, and Shana chose not to change it, so don't use
   DriveApp. The draft's body is ignored. Signature (from Shana's "Prospect Email" Word document):

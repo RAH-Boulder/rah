@@ -79,6 +79,9 @@ const WELCOME_TEXT_V1 = "Hi {first},\n\n" +
 // subject (it can be changed in the "Welcome email" tab). The draft itself is never sent.
 const WELCOME_DRAFT = "Welcome email attachments";
 const DRAFT_ITEM = "Attachments from Gmail draft";
+// The sender's name the prospect sees ("From"). Without it Gmail can show just "shana".
+const WELCOME_FROM = "Shana";
+const FROM_ITEM = "From name";
 
 function stepCols_(s) { return { sent: s.label + " sent", by: s.label + " sent by", emailed: s.label + " emailed" }; }
 
@@ -452,7 +455,7 @@ function sendWelcome_(ss, to, p) {
   const fillW = function (t) { return String(t || "").replace(/\{(first|sender)\}/g, function (_, k) { return v[k]; }); };
   const text = fillW(w.body);
   const sig = welcomeSignature_();
-  MailApp.sendEmail({ to: to, subject: welcomePlain_(fillW(w.subject)), body: welcomePlain_(text) + "\n" + sig.text,
+  MailApp.sendEmail({ to: to, name: w.from, subject: welcomePlain_(fillW(w.subject)), body: welcomePlain_(text) + "\n" + sig.text,
     htmlBody: welcomeHtml_(text, sig.html), attachments: files, inlineImages: sig.inline });
   return files.length;
 }
@@ -521,9 +524,10 @@ function welcomeTemplate_(ss) {
   let sheet = ss.getSheetByName(WELCOME.name);
   const draftRow = [DRAFT_ITEM, WELCOME_DRAFT, "The subject of a draft in " + Session.getEffectiveUser().getEmail() +
     "'s Gmail that has the PDFs attached. Every file attached to that draft is attached to the welcome email. The draft itself is never sent."];
+  const fromRow = [FROM_ITEM, WELCOME_FROM, "The sender's name the prospect sees in their inbox (the email address stays " + Session.getEffectiveUser().getEmail() + ")."];
   if (!sheet) {
     sheet = tab_(ss, WELCOME);
-    const rows = [["Subject", WELCOME_SUBJECT, "The email's subject line."],
+    const rows = [fromRow, ["Subject", WELCOME_SUBJECT, "The email's subject line."],
       ["Message", WELCOME_TEXT, "Placeholders: {first} prospect's first name, {sender} the sender's first name. Lines starting with 1. 2. 3. become a numbered list, lines starting with * become bullet points, and **text between double stars** is bold."],
       draftRow];
     sheet.getRange(2, 1, rows.length, 3).setNumberFormat("@").setValues(rows);
@@ -533,11 +537,12 @@ function welcomeTemplate_(ss) {
   }
   let vals = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getDisplayValues() : [];
   const find = function (k) { return vals.filter(function (x) { return String(x[0]).trim().toLowerCase() === k.toLowerCase(); })[0]; };
-  // A tab made by the earlier version (Google Drive links) gets the new row.
-  if (!find(DRAFT_ITEM)) {
-    sheet.getRange(sheet.getLastRow() + 1, 1, 1, 3).setNumberFormat("@").setValues([draftRow]);
-    vals = vals.concat([draftRow]);
-  }
+  // A tab made by an earlier version gets the rows added since.
+  [draftRow, fromRow].forEach(function (row) {
+    if (find(row[0])) return;
+    sheet.getRange(sheet.getLastRow() + 1, 1, 1, 3).setNumberFormat("@").setValues([row]);
+    vals = vals.concat([row]);
+  });
   const msgRow = vals.map(function (x) { return String(x[0]).trim().toLowerCase(); }).indexOf("message");
   // Still the first version's wording, or emptied? Fill in the current wording (numbered list, bold).
   if (msgRow >= 0 && (!String(vals[msgRow][1]).trim() || String(vals[msgRow][1]).replace(/\r/g, "").trim() === WELCOME_TEXT_V1.trim())) {
@@ -550,7 +555,8 @@ function welcomeTemplate_(ss) {
   }
   const get = function (k) { const r = find(k); return r ? String(r[1]).trim() : ""; };
   const body = get("Message") || WELCOME_TEXT;
-  return { subject: get("Subject") || WELCOME_SUBJECT, body: body, html: welcomeHtml_(body), draft: get(DRAFT_ITEM) || WELCOME_DRAFT };
+  return { subject: get("Subject") || WELCOME_SUBJECT, body: body, html: welcomeHtml_(body), draft: get(DRAFT_ITEM) || WELCOME_DRAFT,
+    from: get(FROM_ITEM) || WELCOME_FROM };
 }
 
 /**

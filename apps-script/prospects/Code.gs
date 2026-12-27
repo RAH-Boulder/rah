@@ -49,9 +49,21 @@ const STOP_REASONS = ["Responded", "Not interested", "Became a client", "Asked u
 
 // The welcome email to the prospect (wording kept in the "Welcome email" tab, made from these the
 // first time). Placeholders: {first} prospect's first name, {sender} the sender's first name.
-// Lines starting with "* " become a bulleted list.
+// Lines starting with "1. ", "2. " … become a numbered list, lines starting with "* " a bulleted
+// list, and **text between double stars** is bold.
 const WELCOME_SUBJECT = "Right at Home: Resources for your Home Care Search";
 const WELCOME_TEXT = "Hi {first},\n\n" +
+  "Thank you so much for reaching out to us for home care.\n\n" +
+  "I know searching for care could feel overwhelming, so I've attached a few resources that others have found helpful:\n\n" +
+  "1. Agency Profile & Services Overview – A quick snapshot of our services and pricing\n" +
+  "2. Choosing the Right Home Care Agency Guide – A helpful checklist of questions to ask when comparing care providers\n" +
+  "3. Client Resource Manual – A practical guide on local community resources and home safety tips\n\n" +
+  "**Have an LTC policy?** We will assist you in activating your policy at no charge and handle all of the paperwork from there!\n\n" +
+  "**Veteran and not sure how to get help?** We can help you navigate all the paperwork to get the help you deserve!\n\n" +
+  "If you ever have questions or would like to explore care options — even just to plan ahead — I'd be happy to connect.\n\n" +
+  "Warm regards,\nShana";
+// The first version's wording: a tab still holding exactly this is upgraded to the wording above.
+const WELCOME_TEXT_V1 = "Hi {first},\n\n" +
   "Thank you so much for reaching out to us for home care.\n\n" +
   "I know searching for care could feel overwhelming, so I've attached a few resources that others have found helpful:\n\n" +
   "* Agency Profile & Services Overview – A quick snapshot of our services and pricing\n" +
@@ -436,25 +448,29 @@ function sendWelcome_(ss, to, p) {
   const v = { first: String(p.first || "").trim(), sender: String(p.sender || "").trim() };
   const fillW = function (t) { return String(t || "").replace(/\{(first|sender)\}/g, function (_, k) { return v[k]; }); };
   const text = fillW(w.body);
-  MailApp.sendEmail({ to: to, subject: fillW(w.subject), body: text, htmlBody: welcomeHtml_(text), attachments: files });
+  MailApp.sendEmail({ to: to, subject: welcomePlain_(fillW(w.subject)), body: welcomePlain_(text), htmlBody: welcomeHtml_(text), attachments: files });
   return files.length;
 }
 
-/** The welcome email as HTML: paragraphs, and lines starting with "* " as a bulleted list (title before " – " in bold). */
+/** The welcome email as HTML: paragraphs, "1. " lines as a numbered list, "* " lines as bullets, **bold**. */
 function welcomeHtml_(text) {
+  const inline = function (t) { return escapeHtml_(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); };
   const blocks = String(text).replace(/\r/g, "").split(/\n\s*\n/);
-  return '<div style="font:15px/1.5 Arial,sans-serif;color:#1f2a37;max-width:600px">' + blocks.map(function (b) {
-    const lines = b.split("\n");
-    if (lines.every(function (l) { return /^\s*[*•-]\s+/.test(l); })) {
-      return '<ul style="padding-left:22px">' + lines.map(function (l) {
-        const t = l.replace(/^\s*[*•-]\s+/, "");
-        const m = /^(.+?)\s+[–—-]\s+(.+)$/.exec(t);
-        return '<li style="margin-bottom:6px">' + (m ? "<b>" + escapeHtml_(m[1]) + "</b> – " + escapeHtml_(m[2]) : escapeHtml_(t)) + "</li>";
-      }).join("") + "</ul>";
+  return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#222222">' + blocks.map(function (b) {
+    const lines = b.split("\n").filter(function (l) { return l.trim(); });
+    const numbered = lines.length && lines.every(function (l) { return /^\s*\d+[.)]\s+/.test(l); });
+    const bullets = lines.length && lines.every(function (l) { return /^\s*[*•-]\s+/.test(l); });
+    if (numbered || bullets) {
+      return (numbered ? '<ol style="margin:0 0 14px;padding-left:28px">' : '<ul style="margin:0 0 14px;padding-left:28px">') + lines.map(function (l) {
+        return '<li style="margin:0 0 2px">' + inline(l.replace(/^\s*(\d+[.)]|[*•-])\s+/, "")) + "</li>";
+      }).join("") + (numbered ? "</ol>" : "</ul>");
     }
-    return "<p>" + lines.map(escapeHtml_).join("<br>") + "</p>";
+    return '<p style="margin:0 0 14px">' + lines.map(inline).join("<br>") + "</p>";
   }).join("") + "</div>";
 }
+
+/** The plain-text version (for email apps that don't show formatting): no double stars. */
+function welcomePlain_(text) { return String(text).replace(/\*\*(.+?)\*\*/g, "$1"); }
 
 /** Subject, wording and the Gmail draft's subject from the "Welcome email" tab (filled in with the defaults the first time). */
 function welcomeTemplate_(ss) {
@@ -464,7 +480,7 @@ function welcomeTemplate_(ss) {
   if (!sheet) {
     sheet = tab_(ss, WELCOME);
     const rows = [["Subject", WELCOME_SUBJECT, "The email's subject line."],
-      ["Message", WELCOME_TEXT, "Placeholders: {first} prospect's first name, {sender} the sender's first name. Lines starting with \"* \" become bullet points."],
+      ["Message", WELCOME_TEXT, "Placeholders: {first} prospect's first name, {sender} the sender's first name. Lines starting with 1. 2. 3. become a numbered list, lines starting with * become bullet points, and **text between double stars** is bold."],
       draftRow];
     sheet.getRange(2, 1, rows.length, 3).setNumberFormat("@").setValues(rows);
     sheet.getRange(2, 2, rows.length, 2).setWrap(true);
@@ -478,8 +494,15 @@ function welcomeTemplate_(ss) {
     sheet.getRange(sheet.getLastRow() + 1, 1, 1, 3).setNumberFormat("@").setValues([draftRow]);
     vals = vals.concat([draftRow]);
   }
+  // Still the first version's wording? Upgrade it to the current (numbered list, bold lines).
+  const msgRow = vals.map(function (x) { return String(x[0]).trim().toLowerCase(); }).indexOf("message");
+  if (msgRow >= 0 && String(vals[msgRow][1]).replace(/\r/g, "").trim() === WELCOME_TEXT_V1.trim()) {
+    sheet.getRange(msgRow + 2, 2).setNumberFormat("@").setValue(WELCOME_TEXT);
+    vals[msgRow][1] = WELCOME_TEXT;
+  }
   const get = function (k) { const r = find(k); return r ? String(r[1]).trim() : ""; };
-  return { subject: get("Subject") || WELCOME_SUBJECT, body: get("Message") || WELCOME_TEXT, draft: get(DRAFT_ITEM) || WELCOME_DRAFT };
+  const body = get("Message") || WELCOME_TEXT;
+  return { subject: get("Subject") || WELCOME_SUBJECT, body: body, html: welcomeHtml_(body), draft: get(DRAFT_ITEM) || WELCOME_DRAFT };
 }
 
 /** The files attached to the Gmail draft with this subject. */

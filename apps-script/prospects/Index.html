@@ -137,6 +137,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .welcome { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
 .welcome .step-head b { min-width: 0; }
+.welcome-msg { white-space: normal; background: #ffffff; color: #222222; }
 .welcome details summary { cursor: pointer; font-size: .85rem; color: var(--muted); margin-top: 4px; }
 #error-box { background: var(--accent-soft); color: var(--accent); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
   </style>
@@ -332,8 +333,10 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     const w = D.welcome || {};
     const v = { first: p.first || "", sender: p.sender || "" };
     const f = (t) => String(t || "").replace(/\{(first|sender)\}/g, (_, k) => v[k]);
+    // w.html is already safe HTML (made by the server); only the placeholders are filled in here, escaped.
+    const body = String(w.html || "").replace(/\{(first|sender)\}/g, (_, k) => esc(v[k]));
     return "<details><summary>Preview the welcome email</summary>" +
-      '<div class="msg"><b>Subject:</b> ' + esc(f(w.subject)) + "\n\n" + esc(f(w.body)) + "</div>" +
+      '<div class="msg welcome-msg"><b>Subject:</b> ' + esc(f(w.subject).replace(/\*\*(.+?)\*\*/g, "$1")) + '<div style="margin-top:10px">' + body + "</div></div>" +
       '<span class="meta">Attachments: the PDFs attached to the Gmail draft “' + esc(w.draft || "") + '”.</span></details>';
   }
   function finished(p) { return (p.steps[D.steps.length - 1] || {}).sent; }

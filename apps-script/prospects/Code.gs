@@ -502,6 +502,8 @@ function validEmail_(s) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(
  * to read the PDFs from Google Drive, and checks the links in the "Welcome email" tab.
  */
 function testWelcomeEmail() {
+  // Asks for any permission that hasn't been granted yet (e.g. reading the PDFs from Google Drive).
+  if (ScriptApp.requireAllScopes) ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const me = Session.getEffectiveUser().getEmail();
   const n = sendWelcome_(ss, me, { first: "Chris", sender: staffName_(me) });

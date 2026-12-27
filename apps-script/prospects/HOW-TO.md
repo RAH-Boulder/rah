@@ -103,7 +103,10 @@ To see exactly what they'll get, click their name → **Preview the welcome emai
 - **Wording:** in the Google Sheet, open the **Welcome email** tab (it appears after the page is
   opened once) and edit the **Value** column next to **Subject** or **Message**. `{first}` is the
   prospect's first name. Lines starting with `1.` `2.` `3.` become a numbered list, lines
-  starting with `* ` become bullet points, and `**words between double stars**` are bold.
+  starting with `* ` become bullet points, and `**words between double stars**` are bold. You can
+  also make words bold right in the cell: double-click the cell, select the words, press **Ctrl+B**
+  (Mac: **Cmd+B**). To go back to the standard wording, delete everything in the Message cell and
+  open the website once: it's filled in again.
 - **Attachments:** they come from a saved draft in shana@seniorcareboulder.com's Gmail with the
   subject **Welcome email attachments**. Every file attached to that draft goes with each welcome
   email. To change the PDFs, open the draft in Gmail's **Drafts** folder, add or remove files, and

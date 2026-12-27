@@ -50,14 +50,15 @@ const STOP_REASONS = ["Responded", "Not interested", "Became a client", "Asked u
 // The welcome email to the prospect (wording kept in the "Welcome email" tab, made from these the
 // first time). Placeholders: {first} prospect's first name, {sender} the sender's first name.
 // Lines starting with "1. ", "2. " … become a numbered list, lines starting with "* " a bulleted
-// list, and **text between double stars** is bold.
+// list, and **text between double stars** is bold. Text made bold in the sheet's Message cell
+// (Ctrl+B on part of the text) is bold in the email too.
 const WELCOME_SUBJECT = "Right at Home: Resources for your Home Care Search";
 const WELCOME_TEXT = "Hi {first},\n\n" +
   "Thank you so much for reaching out to us for home care.\n\n" +
   "I know searching for care could feel overwhelming, so I've attached a few resources that others have found helpful:\n\n" +
-  "1. Agency Profile & Services Overview – A quick snapshot of our services and pricing\n" +
-  "2. Choosing the Right Home Care Agency Guide – A helpful checklist of questions to ask when comparing care providers\n" +
-  "3. Client Resource Manual – A practical guide on local community resources and home safety tips\n\n" +
+  "1. **Agency Profile & Services Overview** – A quick snapshot of our services and pricing\n" +
+  "2. **Choosing the Right Home Care Agency Guide** – A helpful checklist of questions to ask when comparing care providers\n" +
+  "3. **Client Resource Manual** – A practical guide on local community resources and home safety tips\n\n" +
   "**Have an LTC policy?** We will assist you in activating your policy at no charge and handle all of the paperwork from there!\n\n" +
   "**Veteran and not sure how to get help?** We can help you navigate all the paperwork to get the help you deserve!\n\n" +
   "If you ever have questions or would like to explore care options — even just to plan ahead — I'd be happy to connect.\n\n" +
@@ -457,7 +458,9 @@ function welcomeHtml_(text) {
   const inline = function (t) { return escapeHtml_(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); };
   const blocks = String(text).replace(/\r/g, "").split(/\n\s*\n/);
   return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#222222">' + blocks.map(function (b) {
-    const lines = b.split("\n").filter(function (l) { return l.trim(); });
+    // "**1. Title**" (the number made bold too) is read as "1. **Title**".
+    const lines = b.split("\n").filter(function (l) { return l.trim(); })
+      .map(function (l) { return l.replace(/^(\s*)\*\*(\s*(?:\d+[.)]|[*•-])\s+)/, "$1$2**"); });
     const numbered = lines.length && lines.every(function (l) { return /^\s*\d+[.)]\s+/.test(l); });
     const bullets = lines.length && lines.every(function (l) { return /^\s*[*•-]\s+/.test(l); });
     if (numbered || bullets) {
@@ -494,15 +497,37 @@ function welcomeTemplate_(ss) {
     sheet.getRange(sheet.getLastRow() + 1, 1, 1, 3).setNumberFormat("@").setValues([draftRow]);
     vals = vals.concat([draftRow]);
   }
-  // Still the first version's wording? Upgrade it to the current (numbered list, bold lines).
   const msgRow = vals.map(function (x) { return String(x[0]).trim().toLowerCase(); }).indexOf("message");
-  if (msgRow >= 0 && String(vals[msgRow][1]).replace(/\r/g, "").trim() === WELCOME_TEXT_V1.trim()) {
+  // Still the first version's wording, or emptied? Fill in the current wording (numbered list, bold).
+  if (msgRow >= 0 && (!String(vals[msgRow][1]).trim() || String(vals[msgRow][1]).replace(/\r/g, "").trim() === WELCOME_TEXT_V1.trim())) {
     sheet.getRange(msgRow + 2, 2).setNumberFormat("@").setValue(WELCOME_TEXT);
     vals[msgRow][1] = WELCOME_TEXT;
+  }
+  // Words made bold in the Message cell itself become **bold** markers.
+  if (msgRow >= 0) {
+    try { vals[msgRow][1] = richToStars_(sheet.getRange(msgRow + 2, 2).getRichTextValue()) || vals[msgRow][1]; } catch (e) { /* plain text then */ }
   }
   const get = function (k) { const r = find(k); return r ? String(r[1]).trim() : ""; };
   const body = get("Message") || WELCOME_TEXT;
   return { subject: get("Subject") || WELCOME_SUBJECT, body: body, html: welcomeHtml_(body), draft: get(DRAFT_ITEM) || WELCOME_DRAFT };
+}
+
+/**
+ * A sheet cell's text with its bold parts wrapped in ** (each line separately, spaces kept outside).
+ * If the whole cell is bold, that's ignored (it's how the cell looks, not emphasis).
+ */
+function richToStars_(rich) {
+  if (!rich) return "";
+  const runs = rich.getRuns().map(function (r) { return { text: r.getText(), bold: !!(r.getTextStyle() && r.getTextStyle().isBold()) }; });
+  const visible = runs.filter(function (r) { return r.text.trim(); });
+  if (!visible.length || visible.every(function (r) { return r.bold; }) || !visible.some(function (r) { return r.bold; })) return rich.getText();
+  return runs.map(function (r) {
+    if (!r.bold) return r.text;
+    return r.text.replace(/\*\*/g, "").split("\n").map(function (line) {
+      const m = /^(\s*)(.*?)(\s*)$/.exec(line);
+      return m[2] ? m[1] + "**" + m[2] + "**" + m[3] : line;
+    }).join("\n");
+  }).join("").replace(/\*\*\*\*/g, "");
 }
 
 /** The files attached to the Gmail draft with this subject. */

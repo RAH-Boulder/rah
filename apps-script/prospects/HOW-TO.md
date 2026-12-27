@@ -162,5 +162,9 @@ In the Google Sheet, open the **Referral sources** tab and type it in a new row.
   **Welcome email** tab is missing or wrong, or the PDF isn't in shana@seniorcareboulder.com's
   Google Drive (or shared with it). Fix it and click the button again. In the sheet,
   **Prospects → Send a test welcome email to me** sends you a sample to check.
+- **"Disabled by your domain administrator"** when sending the welcome email: a Google Workspace
+  admin needs to go to **admin.google.com → Apps → Google Workspace → Drive and Docs → Features and
+  Applications → Drive SDK**, tick **Allow users to access Google Drive with the Drive SDK API**,
+  and click **Save**.
 - **After changing the code**: in Apps Script click **Deploy → Manage deployments**, click the
   pencil ✏, set **Version** to **New version**, and click **Deploy**. The link stays the same.

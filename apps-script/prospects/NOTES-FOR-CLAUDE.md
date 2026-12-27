@@ -55,6 +55,13 @@ If emails fail with "You do not have permission to call MailApp.sendEmail", the 
 permission wasn't granted. Fix: run a function that calls MailApp from the Apps Script editor
 (▷ Run, not Debug) and tick all permissions in the box that appears.
 
+If the welcome email fails with "The feature you are attempting to use has been disabled by your
+domain administrator", the Workspace Drive SDK setting is off (it blocks DriveApp). Fix in
+admin.google.com → Apps → Google Workspace → Drive and Docs → Features and Applications → Drive SDK →
+"Allow users to access Google Drive with the Drive SDK API". If Drive needs a permission that was never
+granted (scope listed but not consented), run `testWelcomeEmail` from the editor (it calls
+ScriptApp.requireAllScopes) or remove the app at myaccount.google.com/connections and run again.
+
 ## Testing
 There is no automated test suite in the repo. Previous sessions tested Code.gs in Node with a mocked
 Apps Script runtime (SpreadsheetApp, MailApp, etc.) and Index.html in Playwright with google.script.run

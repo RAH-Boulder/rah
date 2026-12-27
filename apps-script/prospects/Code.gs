@@ -435,6 +435,9 @@ function sendWelcome_(ss, to, p) {
     const fileId = driveId_(a.link);
     if (!fileId) throw new Error("In the sheet's \"Welcome email\" tab, the link for " + a.item + " isn't a Google Drive file link: " + a.link);
     try { return DriveApp.getFileById(fileId).getBlob(); } catch (err) {
+      if (/disabled by your domain administrator/i.test(err.message)) throw new Error("Your Google Workspace settings block scripts from reading Google Drive files. " +
+        "An admin needs to turn it on: admin.google.com → Apps → Google Workspace → Drive and Docs → Features and Applications → Drive SDK → " +
+        "tick \"Allow users to access Google Drive with the Drive SDK API\" → Save. It can take a few minutes (up to a day) to work.");
       if (/permission/i.test(err.message)) throw new Error("Google hasn't been given permission to read the PDFs from Google Drive. " +
         "The sheet's owner should open Extensions → Apps Script, choose testWelcomeEmail next to Debug, click ▷ Run, " +
         "and in the box that appears tick Select all (or the Google Drive box) and click Continue.");

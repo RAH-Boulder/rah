@@ -50,7 +50,7 @@ const STOP_REASONS = ["Responded", "Not interested", "Became a client", "Asked u
 // The welcome email to the prospect (wording kept in the "Welcome email" tab, made from these the
 // first time). Placeholders: {first} prospect's first name, {sender} the sender's first name.
 // Lines starting with "* " become a bulleted list.
-const WELCOME_SUBJECT = "Home care resources from Right at Home";
+const WELCOME_SUBJECT = "Right at Home: Resources for your Home Care Search";
 const WELCOME_TEXT = "Hi {first},\n\n" +
   "Thank you so much for reaching out to us for home care.\n\n" +
   "I know searching for care could feel overwhelming, so I've attached a few resources that others have found helpful:\n\n" +

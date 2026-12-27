@@ -435,6 +435,9 @@ function sendWelcome_(ss, to, p) {
     const fileId = driveId_(a.link);
     if (!fileId) throw new Error("In the sheet's \"Welcome email\" tab, the link for " + a.item + " isn't a Google Drive file link: " + a.link);
     try { return DriveApp.getFileById(fileId).getBlob(); } catch (err) {
+      if (/permission/i.test(err.message)) throw new Error("Google hasn't been given permission to read the PDFs from Google Drive. " +
+        "The sheet's owner should open Extensions → Apps Script, choose testWelcomeEmail next to Debug, click ▷ Run, " +
+        "and in the box that appears tick Select all (or the Google Drive box) and click Continue.");
       throw new Error("The file for " + a.item + " (\"Welcome email\" tab) couldn't be opened: " + err.message +
         ". Check that the link is right and that the file is in (or shared with) " + Session.getEffectiveUser().getEmail() + ".");
     }

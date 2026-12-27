@@ -100,11 +100,13 @@ No button? The prospect has no email address: click their name → **Edit detail
 To see exactly what they'll get, click their name → **Preview the welcome email**.
 
 ### Change the welcome email's wording or attachments
-In the Google Sheet, open the **Welcome email** tab (it appears after the page is opened once).
-- **Subject** and **Message**: edit the **Value** column. `{first}` is the prospect's first name.
-  Lines starting with `* ` become bullet points.
-- **Attachment 1, 2, 3**: the Google Drive link of each PDF, in the **Value** column. To add one,
-  add a row named **Attachment 4**. To send fewer, delete the row.
+- **Wording:** in the Google Sheet, open the **Welcome email** tab (it appears after the page is
+  opened once) and edit the **Value** column next to **Subject** or **Message**. `{first}` is the
+  prospect's first name. Lines starting with `* ` become bullet points.
+- **Attachments:** they come from a saved draft in shana@seniorcareboulder.com's Gmail with the
+  subject **Welcome email attachments**. Every file attached to that draft goes with each welcome
+  email. To change the PDFs, open the draft in Gmail's **Drafts** folder, add or remove files, and
+  close it. Never send or delete that draft.
 
 ### When a "Text due" email arrives
 1. Open the email. The text is already written, with the prospect's name filled in.
@@ -158,13 +160,9 @@ In the Google Sheet, open the **Referral sources** tab and type it in a new row.
   3. When the permission box appears, click **Review permissions**, tick **Select all**, and
      click **Continue**.
   4. Then **Deploy → Manage deployments → ✏ → New version → Deploy**.
-- **"The welcome email wasn't sent"**: the red message says why. Usually an attachment link in the
-  **Welcome email** tab is missing or wrong, or the PDF isn't in shana@seniorcareboulder.com's
-  Google Drive (or shared with it). Fix it and click the button again. In the sheet,
+- **"The welcome email wasn't sent"**: the red message says why. Usually the Gmail draft
+  **Welcome email attachments** is missing (it was sent or deleted) or has no PDFs attached. Fix it
+  and click the button again. In the sheet,
   **Prospects → Send a test welcome email to me** sends you a sample to check.
-- **"Disabled by your domain administrator"** when sending the welcome email: a Google Workspace
-  admin needs to go to **admin.google.com → Apps → Google Workspace → Drive and Docs → Features and
-  Applications → Drive SDK**, tick **Allow users to access Google Drive with the Drive SDK API**,
-  and click **Save**.
 - **After changing the code**: in Apps Script click **Deploy → Manage deployments**, click the
   pencil ✏, set **Version** to **New version**, and click **Deploy**. The link stays the same.

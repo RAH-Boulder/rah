@@ -138,7 +138,6 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
 .welcome { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
 .welcome .step-head b { min-width: 0; }
 .welcome details summary { cursor: pointer; font-size: .85rem; color: var(--muted); margin-top: 4px; }
-.files { margin: 4px 0 0; padding-left: 20px; font-size: .85rem; color: var(--muted); }
 #error-box { background: var(--accent-soft); color: var(--accent); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
   </style>
 </head>
@@ -335,8 +334,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     const f = (t) => String(t || "").replace(/\{(first|sender)\}/g, (_, k) => v[k]);
     return "<details><summary>Preview the welcome email</summary>" +
       '<div class="msg"><b>Subject:</b> ' + esc(f(w.subject)) + "\n\n" + esc(f(w.body)) + "</div>" +
-      (w.files && w.files.length ? '<span class="meta">Attachments (from the sheet\'s "Welcome email" tab):</span><ul class="files">' +
-        w.files.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "") + "</details>";
+      '<span class="meta">Attachments: the PDFs attached to the Gmail draft “' + esc(w.draft || "") + '”.</span></details>';
   }
   function finished(p) { return (p.steps[D.steps.length - 1] || {}).sent; }
   function statusTag(p) {
@@ -489,9 +487,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
 
   async function welcome(id, again, btn) {
     const p = byId(id); if (!p) return;
-    const n = ((D.welcome || {}).files || []).length;
-    if (!confirm((again ? "Send the welcome email again to " : "Send the welcome email to ") + name(p) + " (" + p.email + ")" +
-      (n ? " with " + n + " attachment" + (n === 1 ? "" : "s") : "") + "?")) return;
+    if (!confirm((again ? "Send the welcome email again to " : "Send the welcome email to ") + name(p) + " (" + p.email + ") with the resource PDFs?")) return;
     btn.disabled = true;
     const was = btn.textContent;
     btn.textContent = "Sending…";

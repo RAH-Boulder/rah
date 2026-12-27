@@ -13,8 +13,8 @@
  * ever sent to addresses in your own domain.
  *
  * The one email that goes outside: the "welcome email" to the prospect's own email address, sent
- * only when a staff member clicks "Send welcome email". Its wording and its attachments (Google
- * Drive links to the PDFs) are kept in the sheet's "Welcome email" tab.
+ * only when a staff member clicks "Send welcome email". Its wording is kept in the sheet's
+ * "Welcome email" tab; its attachments (the PDFs) come from a saved draft in the owner's Gmail.
  *
  * Files in this Apps Script project: Code.gs (this file) and Index.html (the page).
  * Deploy as a web app with Execute as: Me, Who has access: Anyone within your organization.
@@ -61,7 +61,10 @@ const WELCOME_TEXT = "Hi {first},\n\n" +
   "Veteran and not sure how to get help? We can help you navigate all the paperwork to get the help you deserve!\n\n" +
   "If you ever have questions or would like to explore care options — even just to plan ahead — I'd be happy to connect.\n\n" +
   "Warm regards,\nShana";
-const WELCOME_FILES = ["Agency Profile Sheet (PDF)", "Choosing the Right Home Care Agency (PDF)", "Client Resource Manual (PDF)"];
+// The attachments (the PDFs) are taken from a saved draft in the script owner's Gmail with this
+// subject (it can be changed in the "Welcome email" tab). The draft itself is never sent.
+const WELCOME_DRAFT = "Welcome email attachments";
+const DRAFT_ITEM = "Attachments from Gmail draft";
 
 function stepCols_(s) { return { sent: s.label + " sent", by: s.label + " sent by", emailed: s.label + " emailed" }; }
 
@@ -429,22 +432,7 @@ function row_(k, v) {
 function sendWelcome_(ss, to, p) {
   if (!validEmail_(to)) throw new Error("That email address doesn't look right: " + to);
   const w = welcomeTemplate_(ss);
-  if (!w.links.length) throw new Error("The welcome email has no attachments yet. In the sheet's \"Welcome email\" tab, paste the Google Drive link of each PDF next to Attachment 1, 2 and 3.");
-  const files = w.links.map(function (a) {
-    if (!a.link) throw new Error("In the sheet's \"Welcome email\" tab, " + a.item + " has no Google Drive link. Paste the link to the PDF there (or delete that row).");
-    const fileId = driveId_(a.link);
-    if (!fileId) throw new Error("In the sheet's \"Welcome email\" tab, the link for " + a.item + " isn't a Google Drive file link: " + a.link);
-    try { return DriveApp.getFileById(fileId).getBlob(); } catch (err) {
-      if (/disabled by your domain administrator/i.test(err.message)) throw new Error("Your Google Workspace settings block scripts from reading Google Drive files. " +
-        "An admin needs to turn it on: admin.google.com → Apps → Google Workspace → Drive and Docs → Features and Applications → Drive SDK → " +
-        "tick \"Allow users to access Google Drive with the Drive SDK API\" → Save. It can take a few minutes (up to a day) to work.");
-      if (/permission/i.test(err.message)) throw new Error("Google hasn't been given permission to read the PDFs from Google Drive. " +
-        "The sheet's owner should open Extensions → Apps Script, choose testWelcomeEmail next to Debug, click ▷ Run, " +
-        "and in the box that appears tick Select all (or the Google Drive box) and click Continue.");
-      throw new Error("The file for " + a.item + " (\"Welcome email\" tab) couldn't be opened: " + err.message +
-        ". Check that the link is right and that the file is in (or shared with) " + Session.getEffectiveUser().getEmail() + ".");
-    }
-  });
+  const files = welcomeAttachments_(w.draft);
   const v = { first: String(p.first || "").trim(), sender: String(p.sender || "").trim() };
   const fillW = function (t) { return String(t || "").replace(/\{(first|sender)\}/g, function (_, k) { return v[k]; }); };
   const text = fillW(w.body);
@@ -468,33 +456,49 @@ function welcomeHtml_(text) {
   }).join("") + "</div>";
 }
 
-/** Subject, wording and attachment links from the "Welcome email" tab (filled in with the defaults the first time). */
+/** Subject, wording and the Gmail draft's subject from the "Welcome email" tab (filled in with the defaults the first time). */
 function welcomeTemplate_(ss) {
   let sheet = ss.getSheetByName(WELCOME.name);
+  const draftRow = [DRAFT_ITEM, WELCOME_DRAFT, "The subject of a draft in " + Session.getEffectiveUser().getEmail() +
+    "'s Gmail that has the PDFs attached. Every file attached to that draft is attached to the welcome email. The draft itself is never sent."];
   if (!sheet) {
     sheet = tab_(ss, WELCOME);
     const rows = [["Subject", WELCOME_SUBJECT, "The email's subject line."],
-      ["Message", WELCOME_TEXT, "Placeholders: {first} prospect's first name, {sender} the sender's first name. Lines starting with \"* \" become bullet points."]]
-      .concat(WELCOME_FILES.map(function (f, i) { return ["Attachment " + (i + 1), "", "Paste the Google Drive link to the " + f + " here."]; }));
+      ["Message", WELCOME_TEXT, "Placeholders: {first} prospect's first name, {sender} the sender's first name. Lines starting with \"* \" become bullet points."],
+      draftRow];
     sheet.getRange(2, 1, rows.length, 3).setNumberFormat("@").setValues(rows);
     sheet.getRange(2, 2, rows.length, 2).setWrap(true);
     sheet.setColumnWidth(2, 600);
     sheet.setColumnWidth(3, 320);
-    sheet.getRange(rows.length + 3, 1).setValue("Upload each PDF to Google Drive, open it, click Share → Copy link, and paste the link next to its Attachment row. " +
-      "To add another attachment, add a row named Attachment 4. To send fewer, delete the row.");
   }
-  const vals = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getDisplayValues() : [];
-  const get = function (k) { const r = vals.filter(function (x) { return String(x[0]).trim().toLowerCase() === k; })[0]; return r ? String(r[1]).trim() : ""; };
-  const links = vals.filter(function (x) { return /^attachment\b/i.test(String(x[0]).trim()); })
-    .map(function (x) { return { item: String(x[0]).trim(), link: String(x[1]).trim(), note: String(x[2]).trim() }; });
-  return { subject: get("subject") || WELCOME_SUBJECT, body: get("message") || WELCOME_TEXT,
-    files: links.map(function (a) { return a.item + (a.link ? "" : " (no Google Drive link yet)"); }), links: links };
+  let vals = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getDisplayValues() : [];
+  const find = function (k) { return vals.filter(function (x) { return String(x[0]).trim().toLowerCase() === k.toLowerCase(); })[0]; };
+  // A tab made by the earlier version (Google Drive links) gets the new row.
+  if (!find(DRAFT_ITEM)) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, 1, 3).setNumberFormat("@").setValues([draftRow]);
+    vals = vals.concat([draftRow]);
+  }
+  const get = function (k) { const r = find(k); return r ? String(r[1]).trim() : ""; };
+  return { subject: get("Subject") || WELCOME_SUBJECT, body: get("Message") || WELCOME_TEXT, draft: get(DRAFT_ITEM) || WELCOME_DRAFT };
 }
 
-function driveId_(link) {
-  const s = String(link || "").trim();
-  const m = /\/d\/([\w-]{20,})/.exec(s) || /[?&]id=([\w-]{20,})/.exec(s) || /^([\w-]{20,})$/.exec(s);
-  return m ? m[1] : "";
+/** The files attached to the Gmail draft with this subject. */
+function welcomeAttachments_(subject) {
+  const want = String(subject || "").trim().toLowerCase();
+  const me = Session.getEffectiveUser().getEmail();
+  let drafts;
+  try { drafts = GmailApp.getDrafts(); } catch (err) {
+    if (/permission/i.test(err.message)) throw new Error("Google hasn't been given permission to read the attachments from Gmail. " +
+      "The sheet's owner should open Extensions → Apps Script, choose testWelcomeEmail next to Debug, click ▷ Run, " +
+      "and in the box that appears tick Select all and click Continue.");
+    throw new Error("Couldn't read the Gmail drafts: " + err.message);
+  }
+  const draft = drafts.filter(function (d) { return String(d.getMessage().getSubject() || "").trim().toLowerCase() === want; })[0];
+  if (!draft) throw new Error("There's no draft in " + me + "'s Gmail with the subject \"" + subject + "\". In Gmail, click Compose, " +
+    "type that subject, attach the PDFs, and close the window (it's saved as a draft; don't send it).");
+  const files = draft.getMessage().getAttachments({ includeInlineImages: false, includeAttachments: true });
+  if (!files.length) throw new Error("The Gmail draft \"" + subject + "\" has no attachments. Open it in Gmail's Drafts folder, attach the PDFs, and close it.");
+  return files;
 }
 
 function validEmail_(s) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(String(s || "")); }
@@ -502,10 +506,10 @@ function validEmail_(s) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(
 /**
  * Sends a sample welcome email (to "Chris", with the real attachments) to you, the script's owner.
  * Run it once from the Apps Script editor (▷ Run) after updating: it asks for the new permission
- * to read the PDFs from Google Drive, and checks the links in the "Welcome email" tab.
+ * to read the attachments from the Gmail draft, and checks that the draft is there.
  */
 function testWelcomeEmail() {
-  // Asks for any permission that hasn't been granted yet (e.g. reading the PDFs from Google Drive).
+  // Asks for any permission that hasn't been granted yet (e.g. reading the Gmail draft with the PDFs).
   if (ScriptApp.requireAllScopes) ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const me = Session.getEffectiveUser().getEmail();

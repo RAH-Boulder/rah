@@ -295,8 +295,9 @@ ready to copy, with a **Mark as sent** button. Files: `apps-script/prospects/Cod
 - **Make inactive…** next to each prospect on the main page (Responded, Not interested, Became a
   client, Asked us to stop texting, …): no more texts are emailed. **Make active** undoes it.
 - **✉ Send welcome email** (on the Day 1 text and in each prospect's details): emails the prospect,
-  at their own email address, the welcome email with the three PDFs attached. Wording and the
-  Google Drive links to the PDFs are in the **Welcome email** tab. It's recorded once sent (who and
+  at their own email address, the welcome email with the three PDFs attached. Wording is in the
+  **Welcome email** tab; the PDFs are taken from a saved Gmail draft (subject "Welcome email
+  attachments") in the owner's Gmail. It's recorded once sent (who and
   when), so it isn't sent twice by accident.
 - The page lists **Texts to send now** with **Copy text** and **Open in Messages** (on a phone,
   opens a new text with the message filled in), what's **Coming up** in the next 7 days, and **All

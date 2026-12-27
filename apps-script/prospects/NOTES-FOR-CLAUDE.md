@@ -28,13 +28,15 @@ themselves (from GoTo). Prospects who respond are made inactive with the **Make 
 - HIPAA: prospect data stays in Google Workspace only. Never put prospect data in GitHub. Reminder
   emails only go to addresses in the owner's domain. Exception (Shana asked for it, Dec 2026): the
   **welcome email** goes to the prospect's own email address, only when staff click **✉ Send welcome
-  email** (Day 1 card and details dialog). It has three PDFs attached, read from Google Drive via
-  links in the sheet's **Welcome email** tab (Item / Value / Notes: Subject, Message, Attachment N).
-  The PDFs are not in GitHub. Sent from shana@'s account (the script runs as her); signed "Shana".
-  Recorded in Prospects columns "Welcome email sent" / "Welcome email sent by"; not re-sent unless
-  "Send again". Optional "Email" column for the prospect. Uses DriveApp, so a new permission is
-  needed: run `testWelcomeEmail` from the editor once (also menu: Prospects → Send a test welcome
-  email to me).
+  email** (Day 1 card and details dialog). Wording: sheet tab **Welcome email** (Item / Value / Notes:
+  Subject, Message, Attachments from Gmail draft). Attachments: every file on the draft in the owner's
+  Gmail whose subject is "Welcome email attachments" (GmailApp.getDrafts). Google Drive was tried first
+  but the Workspace's Drive SDK setting blocks DriveApp, and Shana chose not to change it, so don't use
+  DriveApp. The PDFs are not in GitHub. Sent with MailApp from shana@'s account (the script runs as
+  her); signed "Shana". Recorded in Prospects columns "Welcome email sent" / "Welcome email sent by";
+  not re-sent unless "Send again". Optional "Email" column for the prospect. GmailApp needs a new
+  permission: run `testWelcomeEmail` from the editor once (it calls ScriptApp.requireAllScopes; also
+  menu: Prospects → Send a test welcome email to me).
 - First and last name required. Email optional. No phone number field.
 - "Who's the care for?" is a dropdown: mom, dad, yourself, your loved one, a name (a name opens a box
   to type it). It must read well in "…figuring out care for ___".
@@ -55,12 +57,9 @@ If emails fail with "You do not have permission to call MailApp.sendEmail", the 
 permission wasn't granted. Fix: run a function that calls MailApp from the Apps Script editor
 (▷ Run, not Debug) and tick all permissions in the box that appears.
 
-If the welcome email fails with "The feature you are attempting to use has been disabled by your
-domain administrator", the Workspace Drive SDK setting is off (it blocks DriveApp). Fix in
-admin.google.com → Apps → Google Workspace → Drive and Docs → Features and Applications → Drive SDK →
-"Allow users to access Google Drive with the Drive SDK API". If Drive needs a permission that was never
-granted (scope listed but not consented), run `testWelcomeEmail` from the editor (it calls
-ScriptApp.requireAllScopes) or remove the app at myaccount.google.com/connections and run again.
+If Google lists a scope but never asked for it (granular consent), run `testWelcomeEmail` from the
+editor (it calls ScriptApp.requireAllScopes) or remove the app at myaccount.google.com/connections and
+run again.
 
 ## Testing
 There is no automated test suite in the repo. Previous sessions tested Code.gs in Node with a mocked

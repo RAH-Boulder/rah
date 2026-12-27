@@ -77,13 +77,34 @@ Do this on a computer, signed in to **shana@seniorcareboulder.com**.
 
 ### Add a new prospect
 1. Open the link and click **+ Add prospect**.
-2. Type the prospect's **first name** and **last name**. Under **Who's the care for?** choose mom, dad, yourself,
+2. Type the prospect's **first name** and **last name**, and their **email** if you have it (for the
+   welcome email). Under **Who's the care for?** choose mom, dad, yourself,
    your loved one, or **a name** (then type their name). Pick the **referral source**
    (choose "Other…" if it's not in the list).
 3. **First contact (Day 1)** is always today, the day you add them. (To fix a wrong date later,
    click the prospect's name, then **Edit details**.)
 4. If you've already texted them today, tick **I've already sent the Day 1 text**.
 5. Click **Save**. If you didn't tick the box, the Day 1 text is emailed right away.
+
+### Send the welcome email (Day 1)
+The welcome email goes to the prospect's own email address, from shana@seniorcareboulder.com,
+with the three PDFs attached (Agency Profile Sheet, Choosing the Right Home Care Agency, Client
+Resource Manual).
+1. Open the link. Under **Texts to send now**, the prospect's **Day 1** text has a
+   **✉ Send welcome email** button. (It's also in the prospect's details: click their name.)
+2. Click it and click **OK** to confirm. It's sent right away.
+3. The page then shows "Welcome email sent … by you", so nobody sends it twice. To send it again
+   anyway, click the prospect's name, then **Send again**.
+
+No button? The prospect has no email address: click their name → **Edit details** and add it.
+To see exactly what they'll get, click their name → **Preview the welcome email**.
+
+### Change the welcome email's wording or attachments
+In the Google Sheet, open the **Welcome email** tab (it appears after the page is opened once).
+- **Subject** and **Message**: edit the **Value** column. `{first}` is the prospect's first name.
+  Lines starting with `* ` become bullet points.
+- **Attachment 1, 2, 3**: the Google Drive link of each PDF, in the **Value** column. To add one,
+  add a row named **Attachment 4**. To send fewer, delete the row.
 
 ### When a "Text due" email arrives
 1. Open the email. The text is already written, with the prospect's name filled in.
@@ -137,5 +158,9 @@ In the Google Sheet, open the **Referral sources** tab and type it in a new row.
   3. When the permission box appears, click **Review permissions**, tick **Select all**, and
      click **Continue**.
   4. Then **Deploy → Manage deployments → ✏ → New version → Deploy**.
+- **"The welcome email wasn't sent"**: the red message says why. Usually an attachment link in the
+  **Welcome email** tab is missing or wrong, or the PDF isn't in shana@seniorcareboulder.com's
+  Google Drive (or shared with it). Fix it and click the button again. In the sheet,
+  **Prospects → Send a test welcome email to me** sends you a sample to check.
 - **After changing the code**: in Apps Script click **Deploy → Manage deployments**, click the
   pencil ✏, set **Version** to **New version**, and click **Deploy**. The link stays the same.

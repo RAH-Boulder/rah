@@ -294,6 +294,10 @@ ready to copy, with a **Mark as sent** button. Files: `apps-script/prospects/Cod
   so the prospect doesn't get two texts back to back. The older one shows as "Not sent".
 - **Make inactive…** next to each prospect on the main page (Responded, Not interested, Became a
   client, Asked us to stop texting, …): no more texts are emailed. **Make active** undoes it.
+- **✉ Send welcome email** (on the Day 1 text and in each prospect's details): emails the prospect,
+  at their own email address, the welcome email with the three PDFs attached. Wording and the
+  Google Drive links to the PDFs are in the **Welcome email** tab. It's recorded once sent (who and
+  when), so it isn't sent twice by accident.
 - The page lists **Texts to send now** with **Copy text** and **Open in Messages** (on a phone,
   opens a new text with the message filled in), what's **Coming up** in the next 7 days, and **All
   prospects** with each one's progress.
@@ -306,8 +310,10 @@ ready to copy, with a **Mark as sent** button. Files: `apps-script/prospects/Cod
   the two notification addresses and people in the **Staff** tab can open the page. People outside
   your organization can't open it at all.
 - Every view and change is written to the **Audit log** tab (time, who, what, which prospect).
-- Emails only go to addresses in your own domain: if someone changes `NOTIFY_EMAILS` to an outside
-  address, the script refuses to send to it.
+- Reminder emails only go to addresses in your own domain: if someone changes `NOTIFY_EMAILS` to an
+  outside address, the script refuses to send to it. The one exception is the **welcome email**,
+  which goes to the prospect's own address only when a staff member clicks the button, and contains
+  only their first name and the standard resources (no details about them).
 - Keep the Google Sheet itself shared only with yourself (and a backup admin); staff use the page.
 - The texts themselves go from staff phones. Keep them to what's in the templates (no health
   details), as now.

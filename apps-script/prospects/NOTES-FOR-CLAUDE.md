@@ -12,7 +12,8 @@ themselves (from GoTo). Prospects who respond are made inactive with the **Make 
 ## Where things live
 - **Code:** `apps-script/prospects/Code.gs` (server) and `apps-script/prospects/Index.html` (page),
   on branch `claude/eager-planck-r32ik1` of `RAH-Boulder/rah` (formerly `shana-a11y/rah`) unless it
-  has since been merged into `main`.
+  has since been merged into `main`. Later changes (light blue background, welcome email) are on branch
+  `claude/great-fermi-r7mhjd`.
 - **Staff guide:** `apps-script/prospects/HOW-TO.md`. Setup details: "Prospect follow-ups" section of
   `apps-script/README.md`.
 - **Live app:** a Google Sheet named "Prospect Follow-ups" owned by shana@seniorcareboulder.com, with the
@@ -24,9 +25,17 @@ themselves (from GoTo). Prospects who respond are made inactive with the **Make 
   Audit log.
 
 ## Decisions already made (keep them)
-- HIPAA: prospect data stays in Google Workspace only. Never put prospect data in GitHub. Emails only
-  go to addresses in the owner's domain.
-- First and last name required. No phone number field.
+- HIPAA: prospect data stays in Google Workspace only. Never put prospect data in GitHub. Reminder
+  emails only go to addresses in the owner's domain. Exception (Shana asked for it, Dec 2026): the
+  **welcome email** goes to the prospect's own email address, only when staff click **✉ Send welcome
+  email** (Day 1 card and details dialog). It has three PDFs attached, read from Google Drive via
+  links in the sheet's **Welcome email** tab (Item / Value / Notes: Subject, Message, Attachment N).
+  The PDFs are not in GitHub. Sent from shana@'s account (the script runs as her); signed "Shana".
+  Recorded in Prospects columns "Welcome email sent" / "Welcome email sent by"; not re-sent unless
+  "Send again". Optional "Email" column for the prospect. Uses DriveApp, so a new permission is
+  needed: run `testWelcomeEmail` from the editor once (also menu: Prospects → Send a test welcome
+  email to me).
+- First and last name required. Email optional. No phone number field.
 - "Who's the care for?" is a dropdown: mom, dad, yourself, your loved one, a name (a name opens a box
   to type it). It must read well in "…figuring out care for ___".
 - Field label is "Sender's first name" (never "Sign texts as").

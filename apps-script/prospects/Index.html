@@ -33,7 +33,7 @@ h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
 .top-row p { margin: 2px 0 0; }
 main { padding-top: 16px; padding-bottom: 48px; }
 
-input[type="text"], input[type="tel"], input[type="search"], input[type="date"], select, textarea {
+input[type="text"], input[type="email"], input[type="tel"], input[type="search"], input[type="date"], select, textarea {
   width: 100%; font: inherit; color: var(--ink); background: var(--card);
   border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px;
 }
@@ -135,6 +135,10 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
 .today-box { margin: 4px 0 12px; min-height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: 10px; background: var(--bg); font-weight: 600; }
 .care-hint { margin: -6px 0 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.welcome { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+.welcome .step-head b { min-width: 0; }
+.welcome details summary { cursor: pointer; font-size: .85rem; color: var(--muted); margin-top: 4px; }
+.files { margin: 4px 0 0; padding-left: 20px; font-size: .85rem; color: var(--muted); }
 #error-box { background: var(--accent-soft); color: var(--accent); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-weight: 600; }
   </style>
 </head>
@@ -210,6 +214,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
       <div class="field-grid">
         <label>Prospect first name <input type="text" name="first" required autocomplete="off"></label>
         <label>Prospect last name <input type="text" name="last" required autocomplete="off"></label>
+        <label>Prospect email <span class="muted">(optional, for the welcome email)</span> <input type="email" name="email" autocomplete="off" placeholder="name@example.com"></label>
         <div>
           <label>Who's the care for?
             <select name="careSel" id="care-sel">
@@ -239,6 +244,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     <div class="dialog-inner">
       <div class="dialog-head"><h2 id="d-name"></h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
       <dl class="info" id="d-info"></dl>
+      <div class="welcome" id="d-welcome"></div>
       <div id="d-steps"></div>
       <div class="stop-box" id="d-stop"></div>
       <div class="dialog-foot">
@@ -317,6 +323,21 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     return '<select class="stop-select" data-stop="' + esc(p.id) + '" aria-label="Make texting inactive for ' + esc(name(p)) + '">' +
       '<option value="">Make inactive…</option>' + D.stopReasons.map((r) => "<option>" + esc(r) + "</option>").join("") + "</select>";
   }
+  // The "Send welcome email" button (or, once sent, who sent it and when).
+  function welcomeControl(p, small) {
+    if (p.welcomeSent) return '<span class="meta">✉ Welcome email sent ' + esc(stamp(p.welcomeSent)) + " by " + esc(who(p.welcomeBy)) + "</span>";
+    if (!p.email) return '<span class="meta">No email address: add one with Edit details to send the welcome email.</span>';
+    return '<button type="button" class="btn small' + (small ? " ghost" : "") + '" data-welcome="' + esc(p.id) + '">✉ Send welcome email</button>';
+  }
+  function welcomePreview(p) {
+    const w = D.welcome || {};
+    const v = { first: p.first || "", sender: p.sender || "" };
+    const f = (t) => String(t || "").replace(/\{(first|sender)\}/g, (_, k) => v[k]);
+    return "<details><summary>Preview the welcome email</summary>" +
+      '<div class="msg"><b>Subject:</b> ' + esc(f(w.subject)) + "\n\n" + esc(f(w.body)) + "</div>" +
+      (w.files && w.files.length ? '<span class="meta">Attachments (from the sheet\'s "Welcome email" tab):</span><ul class="files">' +
+        w.files.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "") + "</details>";
+  }
   function finished(p) { return (p.steps[D.steps.length - 1] || {}).sent; }
   function statusTag(p) {
     if (p.stopped) return '<span class="tag">Inactive' + (p.stopReason ? ": " + esc(p.stopReason) : "") + "</span>";
@@ -347,6 +368,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
         "<b>" + esc(s.label) + " text</b>" + '<span class="when' + (late > 0 ? "" : " today") + '">' + esc(when) + "</span></div>" +
         '<div class="meta">' + [p.careFor ? "care for " + esc(p.careFor) : "", s.emailed ? "emailed " + esc(stamp(s.emailed)) : ""].filter(String).join(" · ") + "</div>" +
         '<div class="msg">' + esc(s.text) + "</div>" +
+        (s.i === 0 ? '<div class="btn-row" style="margin-bottom:8px">' + welcomeControl(p, true) + "</div>" : "") +
         '<div class="btn-row">' +
         '<button type="button" class="btn small" data-mark="' + esc(p.id) + '" data-step="' + s.i + '">✓ Mark sent</button>' +
         '<button type="button" class="btn small ghost" data-copy="' + esc(p.id) + '" data-step="' + s.i + '">Copy text</button>' +
@@ -374,7 +396,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     const q = $("search").value.trim().toLowerCase();
     const showDone = $("show-done").checked;
     const rows = list.filter((p) => (showDone || (!p.stopped && !finished(p))) &&
-      (!q || [name(p), p.careFor, p.source].join(" ").toLowerCase().indexOf(q) >= 0))
+      (!q || [name(p), p.email, p.careFor, p.source].join(" ").toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => a.start < b.start ? 1 : a.start > b.start ? -1 : 0);
     $("all-rows").innerHTML = rows.map((p) => {
       const dots = stepStates(p).map((s) => '<span class="dot ' + s.state + '" title="' + esc(s.label + ": " +
@@ -410,10 +432,13 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
   function renderDetail(p) {
     current = p;
     $("d-name").textContent = name(p);
-    const info = [["Care for", p.careFor || "—"], ["Referral source", p.source || "—"],
+    const info = [["Email", p.email || "—"], ["Care for", p.careFor || "—"], ["Referral source", p.source || "—"],
       ["First contact", nice(p.start)], ["Sender's first name", p.sender || "—"], ["Status", null], ["Notes", p.notes || "—"],
       ["Added by", (p.addedBy || "—") + (p.addedOn ? ", " + stamp(p.addedOn) : "")]];
     $("d-info").innerHTML = info.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (v === null ? statusTag(p) : esc(v)) + "</dd>").join("");
+    $("d-welcome").innerHTML = '<div class="step-head"><b>Welcome email</b><span class="spacer"></span>' + welcomeControl(p, false) +
+      (p.welcomeSent && p.email ? '<button type="button" class="link grey" data-welcome="' + esc(p.id) + '" data-again="1">Send again</button>' : "") + "</div>" +
+      welcomePreview(p);
     $("d-steps").innerHTML = stepStates(p).map((s) => {
       const what = s.state === "sent" ? "Sent " + stamp(s.sent) + " by " + who(s.by)
         : s.state === "now" ? "To send now (due " + nice(s.due) + ")"
@@ -462,6 +487,29 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     } catch (err) { showError(err); }
   }
 
+  async function welcome(id, again, btn) {
+    const p = byId(id); if (!p) return;
+    const n = ((D.welcome || {}).files || []).length;
+    if (!confirm((again ? "Send the welcome email again to " : "Send the welcome email to ") + name(p) + " (" + p.email + ")" +
+      (n ? " with " + n + " attachment" + (n === 1 ? "" : "s") : "") + "?")) return;
+    btn.disabled = true;
+    const was = btn.textContent;
+    btn.textContent = "Sending…";
+    try {
+      const res = await call("sendWelcomeEmail", id, again);
+      replace(res.prospect); render();
+      if (res.already) toast("The welcome email was already sent by " + who(res.prospect.welcomeBy) + " — not sending it again.");
+      else toast("Welcome email sent to " + res.prospect.email + ".");
+    } catch (err) {
+      btn.disabled = false; btn.textContent = was;
+      const box = $("error-box");
+      box.textContent = "The welcome email wasn't sent: " + ((err && err.message) || err);
+      box.hidden = false;
+      if ($("detail-dlg").open) $("detail-dlg").close();
+      window.scrollTo(0, 0);
+    }
+  }
+
   async function copyText(id, i) {
     const p = byId(id); if (!p) return;
     const text = fill(D.steps[i].text, p);
@@ -475,6 +523,8 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
 
   document.addEventListener("click", (e) => {
     if (e.target.closest("select[data-stop]")) return; // handled on change
+    const wb = e.target.closest("[data-welcome]");
+    if (wb) { welcome(wb.getAttribute("data-welcome"), wb.hasAttribute("data-again"), wb); return; }
     const re = e.target.closest("[data-reactivate]");
     if (re) { re.disabled = true; restart(re.getAttribute("data-reactivate")); return; }
     const t = e.target.closest("[data-mark],[data-unmark],[data-copy],[data-open],[data-close],[data-sms]");
@@ -536,6 +586,7 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     form.dataset.updated = p ? p.updated : "";
     form.first.value = p ? p.first : "";
     form.last.value = p ? p.last || "" : "";
+    form.email.value = p ? p.email || "" : "";
     // A saved answer that isn't one of the choices is a name.
     const care = p ? p.careFor || "" : "";
     const isChoice = care === "" || [...$("care-sel").options].some((o) => o.value === care);
@@ -580,13 +631,14 @@ td.act { text-align: right; padding-top: 4px; padding-bottom: 4px; }
     const source = form.sourceSel.value === "__other" ? form.sourceOther.value.trim() : form.sourceSel.value;
     const inc = {
       id: form.dataset.id, updated: form.dataset.updated,
-      first: form.first.value.trim(), last: form.last.value.trim(),
+      first: form.first.value.trim(), last: form.last.value.trim(), email: form.email.value.trim(),
       careFor: careFor(), source: source, start: form.start.value,
       sender: form.sender.value.trim(), notes: form.notes.value.trim()
     };
     if (!inc.first) { form.first.focus(); return; }
     if (form.careSel.value === "__name" && !inc.careFor) { form.careName.focus(); toast("Type their name, or choose another option."); return; }
     if (!inc.last) { form.last.focus(); return; }
+    if (inc.email && !form.email.checkValidity()) { form.email.focus(); toast("That email address doesn't look right."); return; }
     const isNew = !inc.id;
     if (!isNew && !inc.start) { form.start.focus(); return; }
     $("save-btn").disabled = true;

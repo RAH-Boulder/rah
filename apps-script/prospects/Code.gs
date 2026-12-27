@@ -9,8 +9,12 @@
  *
  * Staff open the web app link and sign in with their own work Google account. Only the owner,
  * NOTIFY_EMAILS and people listed in the "Staff" tab can open it. Every view and change is written
- * to the "Audit log" tab. Nothing leaves your Google Workspace, and emails are only ever sent to
- * addresses in your own domain.
+ * to the "Audit log" tab. Nothing leaves your Google Workspace, and the reminder emails are only
+ * ever sent to addresses in your own domain.
+ *
+ * The one email that goes outside: the "welcome email" to the prospect's own email address, sent
+ * only when a staff member clicks "Send welcome email". Its wording and its attachments (Google
+ * Drive links to the PDFs) are kept in the sheet's "Welcome email" tab.
  *
  * Files in this Apps Script project: Code.gs (this file) and Index.html (the page).
  * Deploy as a web app with Execute as: Me, Who has access: Anyone within your organization.
@@ -43,20 +47,37 @@ const DEFAULT_SOURCES = ["A Place for Mom", "Care in Homes", "Caring.com", "Tend
 // Reasons offered when texting is made inactive (the first two are the quick buttons on the page).
 const STOP_REASONS = ["Responded", "Not interested", "Became a client", "Asked us to stop texting", "Wrong number", "Other"];
 
+// The welcome email to the prospect (wording kept in the "Welcome email" tab, made from these the
+// first time). Placeholders: {first} prospect's first name, {sender} the sender's first name.
+// Lines starting with "* " become a bulleted list.
+const WELCOME_SUBJECT = "Home care resources from Right at Home";
+const WELCOME_TEXT = "Hi {first},\n\n" +
+  "Thank you so much for reaching out to us for home care.\n\n" +
+  "I know searching for care could feel overwhelming, so I've attached a few resources that others have found helpful:\n\n" +
+  "* Agency Profile & Services Overview – A quick snapshot of our services and pricing\n" +
+  "* Choosing the Right Home Care Agency Guide – A helpful checklist of questions to ask when comparing care providers\n" +
+  "* Client Resource Manual – A practical guide on local community resources and home safety tips\n\n" +
+  "Have an LTC policy? We will assist you in activating your policy at no charge and handle all of the paperwork from there!\n\n" +
+  "Veteran and not sure how to get help? We can help you navigate all the paperwork to get the help you deserve!\n\n" +
+  "If you ever have questions or would like to explore care options — even just to plan ahead — I'd be happy to connect.\n\n" +
+  "Warm regards,\nShana";
+const WELCOME_FILES = ["Agency Profile Sheet (PDF)", "Choosing the Right Home Care Agency (PDF)", "Client Resource Manual (PDF)"];
+
 function stepCols_(s) { return { sent: s.label + " sent", by: s.label + " sent by", emailed: s.label + " emailed" }; }
 
 const PROSPECTS = {
   name: "Prospects",
   id: "Prospect ID",
-  headers: ["First name", "Last name", "Referral source", "Care for", "Sender's first name", "First contact",
+  headers: ["First name", "Last name", "Email", "Referral source", "Care for", "Sender's first name", "First contact",
     "Status", "Inactive reason", "Inactive since", "Notes"]
     .concat([].concat.apply([], STEPS.map(function (s) { const c = stepCols_(s); return [c.sent, c.by, c.emailed]; })))
-    .concat(["Deleted", "Prospect ID", "Added by", "Added on", "Updated"]),
+    .concat(["Welcome email sent", "Welcome email sent by", "Deleted", "Prospect ID", "Added by", "Added on", "Updated"]),
   toCells: function (r) {
     const c = {
-      "First name": r.first, "Last name": r.last, "Referral source": r.source, "Care for": r.careFor,
+      "First name": r.first, "Last name": r.last, "Email": r.email, "Referral source": r.source, "Care for": r.careFor,
       "Sender's first name": r.sender, "First contact": r.start, "Status": r.stopped ? "Inactive" : "Active",
-      "Inactive reason": r.stopReason, "Inactive since": r.stoppedOn, "Notes": r.notes, "Deleted": r.removed ? "Yes" : "",
+      "Inactive reason": r.stopReason, "Inactive since": r.stoppedOn, "Notes": r.notes,
+      "Welcome email sent": r.welcomeSent, "Welcome email sent by": r.welcomeBy, "Deleted": r.removed ? "Yes" : "",
       "Prospect ID": r.id, "Added by": r.addedBy, "Added on": r.addedOn, "Updated": r.updated
     };
     STEPS.forEach(function (s, i) {
@@ -67,9 +88,10 @@ const PROSPECTS = {
   },
   fromCells: function (c) {
     return {
-      id: c["Prospect ID"], first: c["First name"], last: c["Last name"], source: c["Referral source"],
+      id: c["Prospect ID"], first: c["First name"], last: c["Last name"], email: c["Email"] || "", source: c["Referral source"],
       careFor: c["Care for"], sender: c["Sender's first name"], start: c["First contact"],
       stopped: /^(stop|inactive)/i.test(c["Status"] || ""), stopReason: c["Inactive reason"], stoppedOn: c["Inactive since"], notes: c["Notes"],
+      welcomeSent: c["Welcome email sent"] || "", welcomeBy: c["Welcome email sent by"] || "",
       removed: yes_(c["Deleted"]), addedBy: c["Added by"], addedOn: c["Added on"], updated: c["Updated"],
       steps: STEPS.map(function (s) {
         const col = stepCols_(s);
@@ -82,9 +104,10 @@ const STAFF = { name: "Staff", headers: ["Email", "Name", "Role", "Notes"] };
 const AUDIT = { name: "Audit log", headers: ["Time", "User", "Action", "Prospect", "Prospect ID", "Details"] };
 const MESSAGES = { name: "Messages", headers: ["Step", "Days after first contact", "Message"] };
 const SOURCES = { name: "Referral sources", headers: ["Referral source"] };
+const WELCOME = { name: "Welcome email", headers: ["Item", "Value", "Notes"] };
 
 const DATE_HEADERS = ["First contact", "Inactive since"];
-const TEXT_FIELDS = ["first", "last", "source", "careFor", "sender", "start", "notes"];
+const TEXT_FIELDS = ["first", "last", "email", "source", "careFor", "sender", "start", "notes"];
 
 // ---------- The page ----------
 function doGet(e) {
@@ -135,7 +158,7 @@ function getData(opened) {
   return {
     user: user, myName: staffName_(user), owner: ownerEmails_().indexOf(user) >= 0,
     today: todayIn_(ss.getSpreadsheetTimeZone()),
-    steps: messages_(ss), sources: sources_(ss), stopReasons: STOP_REASONS,
+    steps: messages_(ss), sources: sources_(ss), stopReasons: STOP_REASONS, welcome: welcomeTemplate_(ss),
     notify: NOTIFY_EMAILS, emailsOn: emailsOn_(), email: emailStatus_(), prospects: prospects
   };
 }
@@ -168,6 +191,8 @@ function saveProspect(inc, day1Sent) {
     if (!found) rec.start = todayIn_(data.tz); // Day 1 is always the day the prospect is added
     if (!rec.first) throw new Error("Enter the prospect's first name.");
     if (!rec.last) throw new Error("Enter the prospect's last name.");
+    rec.email = rec.email.toLowerCase();
+    if (rec.email && !validEmail_(rec.email)) throw new Error("That email address doesn't look right: " + rec.email);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(rec.start)) throw new Error("Enter the date of the first contact.");
     if (!rec.sender) rec.sender = staffName_(user);
     rec.updated = now;
@@ -222,6 +247,22 @@ function setStopped(id, stop, reason) {
     rec.stoppedOn = stop ? todayIn_(tz) : "";
     return stop ? { action: "Made texting inactive", details: reason || "No reason given" }
       : { action: "Made texting active again", details: "Texts that are still due will be emailed again" };
+  });
+}
+
+/**
+ * Emails the welcome email (with the attachments from the "Welcome email" tab) to the prospect's
+ * own email address. If it was already sent, nothing is sent and `already` is true, unless `again`.
+ */
+function sendWelcomeEmail(id, again) {
+  const user = requireStaff_();
+  return changeProspect_(id, function (rec) {
+    if (rec.welcomeSent && !again) return { already: true };
+    if (!rec.email) throw new Error("There's no email address for " + displayName_(rec) + ". Add it with Edit details first.");
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const n = sendWelcome_(ss, rec.email, rec);
+    rec.welcomeSent = new Date().toISOString(); rec.welcomeBy = user;
+    return { action: "Sent welcome email", details: "To " + rec.email + " with " + n + " attachment" + (n === 1 ? "" : "s") + (again ? " (sent again)" : "") };
   });
 }
 
@@ -383,6 +424,88 @@ function row_(k, v) {
   return '<tr><td style="padding:2px 12px 2px 0;color:#5b6573">' + escapeHtml_(k) + '</td><td style="padding:2px 0"><b>' + escapeHtml_(v) + "</b></td></tr>";
 }
 
+// ---------- The welcome email to the prospect ----------
+/** Sends the welcome email to `to` and returns the number of attachments. */
+function sendWelcome_(ss, to, p) {
+  if (!validEmail_(to)) throw new Error("That email address doesn't look right: " + to);
+  const w = welcomeTemplate_(ss);
+  if (!w.links.length) throw new Error("The welcome email has no attachments yet. In the sheet's \"Welcome email\" tab, paste the Google Drive link of each PDF next to Attachment 1, 2 and 3.");
+  const files = w.links.map(function (a) {
+    if (!a.link) throw new Error("In the sheet's \"Welcome email\" tab, " + a.item + " has no Google Drive link. Paste the link to the PDF there (or delete that row).");
+    const fileId = driveId_(a.link);
+    if (!fileId) throw new Error("In the sheet's \"Welcome email\" tab, the link for " + a.item + " isn't a Google Drive file link: " + a.link);
+    try { return DriveApp.getFileById(fileId).getBlob(); } catch (err) {
+      throw new Error("The file for " + a.item + " (\"Welcome email\" tab) couldn't be opened: " + err.message +
+        ". Check that the link is right and that the file is in (or shared with) " + Session.getEffectiveUser().getEmail() + ".");
+    }
+  });
+  const v = { first: String(p.first || "").trim(), sender: String(p.sender || "").trim() };
+  const fillW = function (t) { return String(t || "").replace(/\{(first|sender)\}/g, function (_, k) { return v[k]; }); };
+  const text = fillW(w.body);
+  MailApp.sendEmail({ to: to, subject: fillW(w.subject), body: text, htmlBody: welcomeHtml_(text), attachments: files });
+  return files.length;
+}
+
+/** The welcome email as HTML: paragraphs, and lines starting with "* " as a bulleted list (title before " – " in bold). */
+function welcomeHtml_(text) {
+  const blocks = String(text).replace(/\r/g, "").split(/\n\s*\n/);
+  return '<div style="font:15px/1.5 Arial,sans-serif;color:#1f2a37;max-width:600px">' + blocks.map(function (b) {
+    const lines = b.split("\n");
+    if (lines.every(function (l) { return /^\s*[*•-]\s+/.test(l); })) {
+      return '<ul style="padding-left:22px">' + lines.map(function (l) {
+        const t = l.replace(/^\s*[*•-]\s+/, "");
+        const m = /^(.+?)\s+[–—-]\s+(.+)$/.exec(t);
+        return '<li style="margin-bottom:6px">' + (m ? "<b>" + escapeHtml_(m[1]) + "</b> – " + escapeHtml_(m[2]) : escapeHtml_(t)) + "</li>";
+      }).join("") + "</ul>";
+    }
+    return "<p>" + lines.map(escapeHtml_).join("<br>") + "</p>";
+  }).join("") + "</div>";
+}
+
+/** Subject, wording and attachment links from the "Welcome email" tab (filled in with the defaults the first time). */
+function welcomeTemplate_(ss) {
+  let sheet = ss.getSheetByName(WELCOME.name);
+  if (!sheet) {
+    sheet = tab_(ss, WELCOME);
+    const rows = [["Subject", WELCOME_SUBJECT, "The email's subject line."],
+      ["Message", WELCOME_TEXT, "Placeholders: {first} prospect's first name, {sender} the sender's first name. Lines starting with \"* \" become bullet points."]]
+      .concat(WELCOME_FILES.map(function (f, i) { return ["Attachment " + (i + 1), "", "Paste the Google Drive link to the " + f + " here."]; }));
+    sheet.getRange(2, 1, rows.length, 3).setNumberFormat("@").setValues(rows);
+    sheet.getRange(2, 2, rows.length, 2).setWrap(true);
+    sheet.setColumnWidth(2, 600);
+    sheet.setColumnWidth(3, 320);
+    sheet.getRange(rows.length + 3, 1).setValue("Upload each PDF to Google Drive, open it, click Share → Copy link, and paste the link next to its Attachment row. " +
+      "To add another attachment, add a row named Attachment 4. To send fewer, delete the row.");
+  }
+  const vals = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getDisplayValues() : [];
+  const get = function (k) { const r = vals.filter(function (x) { return String(x[0]).trim().toLowerCase() === k; })[0]; return r ? String(r[1]).trim() : ""; };
+  const links = vals.filter(function (x) { return /^attachment\b/i.test(String(x[0]).trim()); })
+    .map(function (x) { return { item: String(x[0]).trim(), link: String(x[1]).trim(), note: String(x[2]).trim() }; });
+  return { subject: get("subject") || WELCOME_SUBJECT, body: get("message") || WELCOME_TEXT,
+    files: links.map(function (a) { return a.item + (a.link ? "" : " (no Google Drive link yet)"); }), links: links };
+}
+
+function driveId_(link) {
+  const s = String(link || "").trim();
+  const m = /\/d\/([\w-]{20,})/.exec(s) || /[?&]id=([\w-]{20,})/.exec(s) || /^([\w-]{20,})$/.exec(s);
+  return m ? m[1] : "";
+}
+
+function validEmail_(s) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(String(s || "")); }
+
+/**
+ * Sends a sample welcome email (to "Chris", with the real attachments) to you, the script's owner.
+ * Run it once from the Apps Script editor (▷ Run) after updating: it asks for the new permission
+ * to read the PDFs from Google Drive, and checks the links in the "Welcome email" tab.
+ */
+function testWelcomeEmail() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const me = Session.getEffectiveUser().getEmail();
+  const n = sendWelcome_(ss, me, { first: "Chris", sender: staffName_(me) });
+  console.log("Sent a test welcome email with " + n + " attachment" + (n === 1 ? "" : "s") + " to " + me + ".");
+  return me;
+}
+
 // The last email sent and the last problem, shown at the bottom of the page.
 function emailSent_() {
   const props = PropertiesService.getScriptProperties();
@@ -464,6 +587,7 @@ function onOpen() {
     .addItem("Turn off daily emails", "menuTurnOff")
     .addItem("Send due emails now", "menuSendNow")
     .addItem("Send a test email to both addresses", "menuTest")
+    .addItem("Send a test welcome email to me", "menuTestWelcome")
     .addToUi();
 }
 function menuTurnOn() {
@@ -484,6 +608,11 @@ function menuTest() {
   const r = sendTestEmail();
   SpreadsheetApp.getUi().alert("A test email (with a made-up prospect) was sent to " + r.to.join(" and ") + ". Check both inboxes (and Spam)." +
     (appUrl_() ? "" : "\n\nOpen the web app link once so the real emails can include the Mark as sent button."));
+}
+
+function menuTestWelcome() {
+  const me = testWelcomeEmail();
+  SpreadsheetApp.getUi().alert("A test welcome email (to \"Chris\", with the attachments) was sent to " + me + ". Check your inbox.");
 }
 
 // ---------- Who can use it ----------
@@ -592,7 +721,7 @@ function audit_(ss, user, action, prospect, id, details) {
 }
 
 const LABELS = {
-  first: "First name", last: "Last name", source: "Referral source", careFor: "Care for",
+  first: "First name", last: "Last name", email: "Email", source: "Referral source", careFor: "Care for",
   sender: "Sender's first name", start: "First contact", notes: "Notes"
 };
 function changes_(a, b) {
